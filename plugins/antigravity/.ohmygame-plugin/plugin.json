@@ -1,0 +1,94 @@
+{
+  "$schema": "https://www.ohmygame.ai/schema/plugin-2.json",
+  "id": "pan-yee/antigravity",
+  "version": "0.1.0",
+  "engines": {
+    "ohmygame-api": "^2.38.0"
+  },
+  "displayName": "%plugin.name%",
+  "description": "%plugin.description%",
+  "longDescription": "%plugin.longDescription%",
+  "icon": "./assets/icon.svg",
+  "categories": ["agent", "provider", "art"],
+  "keywords": ["antigravity", "gemini", "nano-banana", "image", "acp"],
+  "entrypoints": {
+    "native": "./native.mjs"
+  },
+  "capabilities": {
+    "native": true,
+    "sessions": true,
+    "processes": ["agy"],
+    "network": ["127.0.0.1:43199"]
+  },
+  "contributes": {
+    "agents": [
+      {
+        "id": "antigravity",
+        "title": "Antigravity",
+        "icon": "./assets/icon.svg",
+        "command": "agy",
+        "args": ["acp", "--process-per-session"],
+        "loginCommand": "agy acp --login",
+        "installUrl": "https://antigravity.google/docs/getting-started",
+        "sealed": {
+          "args": [
+            "acp",
+            "--process-per-session",
+            "--agent",
+            "ohmygame-sealed",
+            "--include-default-customizations=false"
+          ]
+        }
+      }
+    ],
+    "providers": [
+      {
+        "id": "antigravity-image",
+        "title": "%provider.image%",
+        "icon": "./assets/icon.svg",
+        "media": {
+          "adapter": "./media/adapter.js",
+          "image": {
+            "models": [
+              {
+                "id": "nano-banana-2",
+                "title": "%model.nanoBanana2%",
+                "supportsResolution": false,
+                "resolutions": [],
+                "aspectRatios": ["1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9"],
+                "maxReferenceImages": 14
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "settings-status",
+        "title": "%command.status%",
+        "run": { "native": "settingsStatus", "changesFiles": false }
+      },
+      {
+        "id": "check-status",
+        "title": "%command.recheck%",
+        "run": { "native": "recheckStatus", "changesFiles": false }
+      }
+    ],
+    "settings": {
+      "section": "agents",
+      "groups": [
+        {
+          "rows": [
+            { "widget": "status" },
+            {
+              "title": "%command.recheck%",
+              "description": "%command.recheckDescription%",
+              "action": { "command": "check-status" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

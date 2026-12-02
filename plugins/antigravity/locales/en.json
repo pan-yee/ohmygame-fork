@@ -1,0 +1,10 @@
+{
+  "plugin.name": "Antigravity (Gemini & Nano Banana 2)",
+  "plugin.description": "Use your Google Antigravity membership for Gemini chat, sealed canvas/naming/plugin nodes, and Nano Banana 2 image generation without extra API keys.",
+  "plugin.longDescription": "Non-intrusive OhMyGame plugin for Google Antigravity CLI (agy). Adds Antigravity as an ACP coding agent with Gemini models listed first, sealed zero-tool mode for canvas text/document/table generation and plugin models, and a local Nano Banana 2 image generation provider powered by your existing Antigravity subscription.",
+  "provider.image": "Antigravity Image (Nano Banana 2)",
+  "model.nanoBanana2": "Nano Banana 2 (Antigravity)",
+  "command.status": "Antigravity status",
+  "command.recheck": "Check Antigravity status",
+  "command.recheckDescription": "Re-probe agy CLI, membership quota, and the local Nano Banana 2 image bridge."
+}

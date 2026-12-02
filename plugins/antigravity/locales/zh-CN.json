@@ -1,0 +1,10 @@
+{
+  "plugin.name": "Antigravity（Gemini 与 Nano Banana 2）",
+  "plugin.description": "直接复用你的 Google Antigravity 会员：支持 Gemini 对话、画布/命名/插件 Sealed 文本节点，以及 Nano Banana 2 生图，无需额外购买 API Key。",
+  "plugin.longDescription": "面向 OhMyGame 的零侵入 Google Antigravity CLI (agy) 适配插件。提供 Gemini 优先的 ACP 编程 Agent、零工具隔离的 Sealed 非对话文本模式（画布文本/文档/表格、项目命名、插件模型与面板助手），以及基于 Antigravity 会员内置 generate_image（Nano Banana 2）的本地生图服务商。",
+  "provider.image": "Antigravity 图片生成（Nano Banana 2）",
+  "model.nanoBanana2": "Nano Banana 2（Antigravity）",
+  "command.status": "Antigravity 状态",
+  "command.recheck": "重新检测 Antigravity 状态",
+  "command.recheckDescription": "重新检查本机 agy CLI、Gemini 会员额度与 Nano Banana 2 本地生图桥接服务。"
+}

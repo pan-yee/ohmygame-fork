@@ -1,0 +1,22 @@
+{
+  "name": "@pan-yee/antigravity",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Use your Google Antigravity membership (Gemini 4 & Nano Banana 2) in OhMyGame without modifying OhMyGame core or purchasing extra API keys.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "ohmygame-plugin",
+    "antigravity",
+    "gemini",
+    "nano-banana",
+    "acp"
+  ],
+  "files": [
+    ".ohmygame-plugin",
+    "assets",
+    "locales",
+    "media",
+    "native.mjs",
+    "README.md"
+  ]
+}
