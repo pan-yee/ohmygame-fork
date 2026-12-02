@@ -13,7 +13,7 @@
 
 - 零原生代码（不需要 `native` / `processes` 权限），所有媒体请求均在 OhMyGame QuickJS 沙箱内通过 `host.fetch` 直连 `generativelanguage.googleapis.com`。
 - API Key 由 OhMyGame 宿主安全保管并通过 `x-goog-api-key` 请求头自动注入，插件代码本身不可读取密钥。
-- 与 [Antigravity 插件](../antigravity/README.md) 完美互补：默认不会覆盖你的 Antigravity 对话与 Nano Banana 2 生图默认设置，而是自动补齐 **视频（Gemini Omni 1.2 Flash）** 与 **语音/音乐（Gemini 3.8 TTS / Lyria 3.5）** 节点。
+- 与 [Antigravity 插件](../antigravity/README.md) 完美互补：安装后默认将 **生图（Nano Banana 2.1）、视频（Gemini Omni 1.2 Flash）、语音（Gemini 3.8 TTS）** 均设为 Google AI Studio 优先，同时保留 Antigravity 作为主对话与 Sealed 文本默认模型。
 
 ## 安装与配置
 
@@ -21,7 +21,7 @@
 2. 运行一键安装脚本：
 
 ```powershell
-# 安装到网页开发模式（.data）
+# 安装到网页开发模式（.data），并将图/视频/语音默认优先设为 Google AI Studio
 node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts
 
 # 或安装到 Electron 桌面版（%APPDATA%\OhMyGame\data）
@@ -30,8 +30,8 @@ node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts
 # 也可在安装时直接写入 API Key（或安装后在 OhMyGame 的 Settings → Providers → Google AI Studio 页面填写）
 node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --api-key YOUR_API_KEY
 
-# 如希望同时将图片默认也切换为 Google AI Studio 的 Nano Banana 2.1，追加 --set-defaults
-node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --api-key YOUR_API_KEY --set-defaults
+# 如希望保留已有媒体默认设置不覆盖，追加 --keep-existing-defaults
+node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --keep-existing-defaults
 
 # 卸载
 node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --uninstall

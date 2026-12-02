@@ -6,7 +6,7 @@
  *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts
  *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --desktop
  *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --api-key AIza...
- *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --api-key AIza... --set-defaults
+ *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --keep-existing-defaults
  *   node --conditions=ohmygame-source --import tsx plugins/google-ai-studio/setup.ts --uninstall
  */
 import { mkdir } from "node:fs/promises";
@@ -25,14 +25,14 @@ const repoRoot = path.resolve(pluginSourceDir, "../..");
 function parseArgs(argv: string[]) {
   let uninstall = false;
   let desktop = false;
-  let setDefaults = false;
+  let keepExistingDefaults = false;
   let dataDir: string | undefined;
   let apiKey: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--uninstall") uninstall = true;
     else if (arg === "--desktop") desktop = true;
-    else if (arg === "--set-defaults") setDefaults = true;
+    else if (arg === "--keep-existing-defaults") keepExistingDefaults = true;
     else if (arg === "--data-dir" && argv[i + 1]) dataDir = path.resolve(argv[++i]!);
     else if (arg === "--api-key" && argv[i + 1]) apiKey = argv[++i]!.trim();
   }
@@ -48,10 +48,10 @@ function parseArgs(argv: string[]) {
       dataDir = process.env.OHMYGAME_DATA_DIR ?? path.join(repoRoot, ".data");
     }
   }
-  return { uninstall, dataDir, apiKey, setDefaults };
+  return { uninstall, dataDir, apiKey, keepExistingDefaults };
 }
 
-const { uninstall, dataDir, apiKey, setDefaults } = parseArgs(process.argv.slice(2));
+const { uninstall, dataDir, apiKey, keepExistingDefaults } = parseArgs(process.argv.slice(2));
 const piDir = process.env.PI_CODING_AGENT_DIR ?? path.join(dataDir, "pi-agent");
 
 await mkdir(dataDir, { recursive: true });
@@ -90,23 +90,23 @@ try {
       await pluginServices.configure(entry.id, { apiKey });
     }
 
-    // Never overwrite existing Antigravity image defaults unless --set-defaults is explicitly requested.
-    if (setDefaults || !providerSettings.defaultVideoModel()) {
+    // Prioritize Google AI Studio for image, video, and audio by default.
+    if (!keepExistingDefaults || !providerSettings.defaultImageModel()) {
+      await providerSettings.setDefaultMediaModel("image", {
+        provider: PROVIDER_ID,
+        id: "gemini-nano-banana-2.1",
+      });
+    }
+    if (!keepExistingDefaults || !providerSettings.defaultVideoModel()) {
       await providerSettings.setDefaultMediaModel("video", {
         provider: PROVIDER_ID,
         id: "gemini-omni-1.2-flash",
       });
     }
-    if (setDefaults || !providerSettings.defaultMediaModel("audio")) {
+    if (!keepExistingDefaults || !providerSettings.defaultMediaModel("audio")) {
       await providerSettings.setDefaultMediaModel("audio", {
         provider: PROVIDER_ID,
         id: "gemini-3.8-flash-tts",
-      });
-    }
-    if (setDefaults) {
-      await providerSettings.setDefaultMediaModel("image", {
-        provider: PROVIDER_ID,
-        id: "gemini-nano-banana-2.1",
       });
     }
 

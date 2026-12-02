@@ -210,7 +210,10 @@ try {
       ...(agyBinary ? { binaryPath: agyBinary } : {}),
     });
     await runtimeSettings.setDefaultModel({ model: { ...DEFAULT_GEMINI_MODEL } });
-    await providerSettings.setDefaultMediaModel("image", { ...DEFAULT_IMAGE_MODEL });
+    // Keep Google AI Studio as image default if already configured; otherwise default to Antigravity Nano Banana 2.
+    if (!providerSettings.defaultImageModel()) {
+      await providerSettings.setDefaultMediaModel("image", { ...DEFAULT_IMAGE_MODEL });
+    }
 
     console.log(
       JSON.stringify(
@@ -220,7 +223,7 @@ try {
           agyBinary: agyBinary ?? "(not found — configure in Settings → Agents)",
           sealedAgentDir: SEALED_ROOT,
           defaultAgentModel: DEFAULT_GEMINI_MODEL,
-          defaultImageModel: DEFAULT_IMAGE_MODEL,
+          defaultImageModel: providerSettings.defaultImageModel() ?? DEFAULT_IMAGE_MODEL,
         },
         null,
         2,
