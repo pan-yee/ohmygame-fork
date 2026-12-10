@@ -2,9 +2,9 @@
 
 在不修改任何 OhMyGame 原始源码的前提下，通过纯沙箱插件接入 **Google AI Studio**（`generativelanguage.googleapis.com`），只需填写**一个 API Key**，即可一站式解锁 Google Gemini 全家桶：
 
-- **对话 / 文本（Gemini 4）**：`gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`、`gemini-4-argon`（并开启 `discoverModels`，支持动态拉取账号下全部 Gemini 模型）
+- **对话 / 文本（Gemini 4）**：`gemini-4-neon`、`gemini-4-carbon`、`gemini-4-hydrogen`（并开启 `discoverModels`，支持动态拉取账号下全部 Gemini 模型）
 - **生图（Nano Banana 系列）**：`gemini-nano-banana-3`（默认旗舰，支持 1K/2K/4K、原生透明背景与最多 14 张参考图）、`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`（Nano Banana 2）、`gemini-3.1-flash-lite-image`、`gemini-3-pro-image`、`gemini-2.5-flash-image`
-- **视频（Gemini Omni 1.2 Flash）**：`gemini-omni-1.2-flash`（原生音画同步，720p/1080p，16:9/9:16，4–15s，支持最多 6 张参考图及首尾帧过渡）
+- **视频（Gemini Omni 1.2 Flash）**：`gemini-omni-1.2-flash`（原生音画同步，720p/1080p/4K，16:9/9:16，3–15s，支持最多 6 张参考图及首尾帧过渡）
 - **语音与音乐**：
   - `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`（内置 30 种工作室音色 + 自定义音色 ID，WAV 输出）
   - `lyria-3.5` / `lyria-3-clip-preview`（完整音乐 / 30 秒音乐片段，MP3 / WAV 输出）

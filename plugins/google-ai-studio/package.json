@@ -1,6 +1,6 @@
 {
   "name": "@pan-yee/google-ai-studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "All-in-one Google AI Studio provider plugin for OhMyGame: Gemini 4 chat, Nano Banana 3 image generation, Gemini Omni 1.2 Flash video, Gemini 3.8 TTS speech, and Lyria 3.5 music.",
   "license": "Apache-2.0",

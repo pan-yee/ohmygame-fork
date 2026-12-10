@@ -99,6 +99,12 @@ function normalizeImageSize(resolution) {
   return resolution;
 }
 
+function normalizeVideoResolution(resolution) {
+  if (!resolution) return undefined;
+  if (String(resolution).toLowerCase() === "4k") return "4k";
+  return resolution;
+}
+
 function speedDescription(speed) {
   if (typeof speed !== "number" || speed === 0) return undefined;
   if (speed <= -30) return "very slow pace";
@@ -160,7 +166,7 @@ export default {
     async start(input, host) {
       const refs = Array.isArray(input.references) ? input.references : [];
       const isFramePair = input.referenceMode === "frame" && refs.length >= 2;
-      let duration = typeof input.duration === "number" ? Math.round(input.duration) : 8;
+      let duration = typeof input.duration === "number" ? Math.round(input.duration) : 10;
       // Gemini Omni Flash first/last frame interpolation supports 3s to 10s.
       if (isFramePair && duration > 10) duration = 10;
       if (duration < 3) duration = 3;
@@ -177,10 +183,11 @@ export default {
           ]
         : input.prompt;
 
+      const videoResolution = normalizeVideoResolution(input.resolution);
       const responseFormat = {
         type: "video",
         ...(input.aspectRatio ? { aspect_ratio: input.aspectRatio } : {}),
-        ...(input.resolution ? { resolution: input.resolution } : {}),
+        ...(videoResolution ? { resolution: videoResolution } : {}),
         duration: `${duration}s`,
       };
 

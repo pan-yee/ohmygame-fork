@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.ohmygame.ai/schema/plugin-2.json",
   "id": "pan-yee/google-ai-studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "engines": {
     "ohmygame-api": "^2.38.0"
   },
@@ -35,8 +35,7 @@
         "models": [
           { "id": "gemini-4-neon", "title": "Gemini 4 Neon" },
           { "id": "gemini-4-carbon", "title": "Gemini 4 Carbon" },
-          { "id": "gemini-4-hydrogen", "title": "Gemini 4 Hydrogen" },
-          { "id": "gemini-4-argon", "title": "Gemini 4 Argon" }
+          { "id": "gemini-4-hydrogen", "title": "Gemini 4 Hydrogen" }
         ],
         "media": {
           "adapter": "./media/adapter.js",
@@ -100,8 +99,8 @@
                 "id": "gemini-omni-1.2-flash",
                 "title": "Gemini Omni 1.2 Flash",
                 "description": "%model.omni12Flash%",
-                "durations": [4, 6, 8, 10, 12, 15],
-                "resolutions": ["720p", "1080p"],
+                "durations": [3, 4, 5, 6, 8, 10, 12, 15],
+                "resolutions": ["720p", "1080p", "4K"],
                 "aspectRatios": ["16:9", "9:16"],
                 "maxReferenceImages": 6,
                 "referenceModes": ["reference", "frame"]
