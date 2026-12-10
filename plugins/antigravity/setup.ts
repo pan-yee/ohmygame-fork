@@ -204,9 +204,11 @@ try {
       await rm(staged, { recursive: true, force: true });
     }
 
+    // Allow every tool request by default so the game-building loop never stalls on approval cards;
+    // switch back to "default" in Settings → Agents if you want per-action prompts.
     await runtimeSettings.update(AGENT_ID, {
       enabled: true,
-      permissionMode: "default",
+      permissionMode: "allow",
       ...(agyBinary ? { binaryPath: agyBinary } : {}),
     });
     await runtimeSettings.setDefaultModel({ model: { ...DEFAULT_GEMINI_MODEL } });

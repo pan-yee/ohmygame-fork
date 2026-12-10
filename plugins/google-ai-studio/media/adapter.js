@@ -93,6 +93,42 @@ async function pollInteraction(task, host) {
   return handleInteractionResult(body, kind);
 }
 
+/**
+ * Starts a long-running generation. OhMyGame cuts plugin start requests at 60s, so the
+ * request runs as a background interaction and is polled via `check`. If the API rejects
+ * `background` for a model, the request is retried once in the original synchronous form.
+ */
+async function startLongRunning(host, json) {
+  const send = (payload) =>
+    host.fetch(INTERACTIONS_URL, {
+      method: "POST",
+      auth: true,
+      headers: API_REVISION_HEADER,
+      json: payload,
+    });
+  let response = await send({ ...json, background: true });
+  let body = await readJson(response);
+  if (!response.ok && response.status === 400 && /background/i.test(JSON.stringify(body))) {
+    response = await send(json);
+    body = await readJson(response);
+  }
+  return { response, body };
+}
+
+async function cancelInteraction(task, host) {
+  const id = typeof task?.interactionId === "string" ? task.interactionId : "";
+  if (!id) return;
+  try {
+    await host.fetch(`${INTERACTIONS_URL}/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      auth: true,
+      headers: API_REVISION_HEADER,
+    });
+  } catch {
+    // Best-effort cancellation.
+  }
+}
+
 function normalizeImageSize(resolution) {
   if (!resolution) return undefined;
   if (resolution === "512") return "512px";
@@ -191,23 +227,21 @@ export default {
         duration: `${duration}s`,
       };
 
-      const response = await host.fetch(INTERACTIONS_URL, {
-        method: "POST",
-        auth: true,
-        headers: API_REVISION_HEADER,
-        json: {
-          model: input.model,
-          input: content,
-          response_format: responseFormat,
-        },
+      const { response, body } = await startLongRunning(host, {
+        model: input.model,
+        input: content,
+        response_format: responseFormat,
       });
-      const body = await readJson(response);
       if (!response.ok) return { error: extractError(body, response.status) };
       return handleInteractionResult(body, "video");
     },
 
     async check(task, host) {
       return pollInteraction(task, host);
+    },
+
+    async cancel(task, host) {
+      return cancelInteraction(task, host);
     },
   },
 
@@ -222,17 +256,11 @@ export default {
           input.format === "wav"
             ? { type: "audio", mime_type: "audio/wav" }
             : { type: "audio" };
-        const response = await host.fetch(INTERACTIONS_URL, {
-          method: "POST",
-          auth: true,
-          headers: API_REVISION_HEADER,
-          json: {
-            model: input.model,
-            input: prompt,
-            response_format: responseFormat,
-          },
+        const { response, body } = await startLongRunning(host, {
+          model: input.model,
+          input: prompt,
+          response_format: responseFormat,
         });
-        const body = await readJson(response);
         if (!response.ok) return { error: extractError(body, response.status) };
         return handleInteractionResult(body, "audio");
       }
@@ -272,6 +300,10 @@ export default {
 
     async check(task, host) {
       return pollInteraction(task, host);
+    },
+
+    async cancel(task, host) {
+      return cancelInteraction(task, host);
     },
   },
 };
