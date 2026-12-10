@@ -4,6 +4,124 @@ User-visible changes are collected here when maintainers prepare a release.
 Older versions are documented in
 [GitHub Releases](https://github.com/WhiteTowerAI/ohmygame/releases).
 
+## [0.0.0-beta.5.14] - 2026-12-04
+
+### Added
+
+- First-run setup is two steps: pick the language, theme and palette with a live preview, then connect the coding agents found on this computer or a model provider, including Ollama, LM Studio and custom providers.
+  ([#1322](https://github.com/WhiteTowerAI/ohmygame/pull/1322) by @dogxii)
+- Home ends with Community's popular games, the week's most played first, with a way to Community beside them.
+  ([#1329](https://github.com/WhiteTowerAI/ohmygame/pull/1329) by @dogxii)
+- The agent reads the Canvas in brief and edits it in one step with `canvas_read` and `canvas_edit`: adding, updating, grouping, connecting and removing nodes. External agents get the same tools over OhMyGame's MCP server.
+  ([#1353](https://github.com/WhiteTowerAI/ohmygame/pull/1353) by @dogxii, [#1355](https://github.com/WhiteTowerAI/ohmygame/pull/1355) by @dogxii, [#1358](https://github.com/WhiteTowerAI/ohmygame/pull/1358) by @dogxii)
+- Codex subagents and commands still running after a turn show as Codex tasks, with their output and approvals, and can be stopped.
+  ([#1273](https://github.com/WhiteTowerAI/ohmygame/pull/1273) by @ShiYioo)
+- Switching a conversation from a coding agent CLI to the built-in agent hands over the request, plan, choices and recorded work, and the agent can look up earlier turns with `recall_history`.
+  ([#1256](https://github.com/WhiteTowerAI/ohmygame/pull/1256) by @ShiYioo)
+- Settings → Providers lists Claude Code, Codex and OpenCode in an Agent group, and Settings → Account links to the account site to add GitHub or Google sign-in.
+  ([#1316](https://github.com/WhiteTowerAI/ohmygame/pull/1316) by @dogxii, [#1332](https://github.com/WhiteTowerAI/ohmygame/pull/1332) by @dogxii)
+- Doubao Voice 0.2.0 adds Speech Synthesis 3.0 with 69 voices, and Seedance 0.2.0 adds Seed Audio 1.5 speech on the Ark key.
+  ([#1315](https://github.com/WhiteTowerAI/ohmygame/pull/1315) by @dogxii, [#1319](https://github.com/WhiteTowerAI/ohmygame/pull/1319) by @dogxii, [#1327](https://github.com/WhiteTowerAI/ohmygame/pull/1327) by @dogxii)
+- Two new templates come first: Operation Ironhold and Voxel Vanguard. The Community games among the examples follow, with their Community covers.
+  ([#1373](https://github.com/WhiteTowerAI/ohmygame/pull/1373) by @xinyang6879, [#1333](https://github.com/WhiteTowerAI/ohmygame/pull/1333) by @xinyang6879)
+
+### Changed
+
+- Home, Projects, Community and Plugins use wider pages on big screens, with up to five cards a row, and start with one row of tabs, filters and actions instead of a page title.
+  ([#1326](https://github.com/WhiteTowerAI/ohmygame/pull/1326) by @dogxii)
+- The interface draws a focus ring for the keyboard, ends animations at once when reduced motion is on, shows the app's own tooltips sooner and on keyboard focus, and asks in its own dialog before deleting files, folders or connections.
+  ([#1337](https://github.com/WhiteTowerAI/ohmygame/pull/1337) by @dogxii, [#1336](https://github.com/WhiteTowerAI/ohmygame/pull/1336) by @dogxii, [#1338](https://github.com/WhiteTowerAI/ohmygame/pull/1338) by @dogxii)
+- Settings, plugin pages and the project workspace are quieter: one header per provider page, one way to connect each provider, single-line plugin rows, and code blocks named by their language.
+  ([#1343](https://github.com/WhiteTowerAI/ohmygame/pull/1343) by @dogxii, [#1346](https://github.com/WhiteTowerAI/ohmygame/pull/1346) by @dogxii, [#1347](https://github.com/WhiteTowerAI/ohmygame/pull/1347) by @dogxii, [#1349](https://github.com/WhiteTowerAI/ohmygame/pull/1349) by @dogxii, [#1372](https://github.com/WhiteTowerAI/ohmygame/pull/1372) by @dogxii)
+- A Canvas document changed in two places at once keeps both edits when they touch different lines; only edits to the same lines are a conflict.
+  ([#1376](https://github.com/WhiteTowerAI/ohmygame/pull/1376) by @dogxii)
+- Opening a plugin in Plugins → Discover shows it in a dialog over the cards; ← and → step to the next one, and Esc closes it.
+  ([#1371](https://github.com/WhiteTowerAI/ohmygame/pull/1371) by @dogxii)
+- A Community game's page shows views and likes the way its card does.
+  ([#1348](https://github.com/WhiteTowerAI/ohmygame/pull/1348) by @dogxii)
+- Checkpoints of large projects are faster and hold up the app less.
+  ([#1280](https://github.com/WhiteTowerAI/ohmygame/pull/1280) by @xuhongbo)
+
+### Removed
+
+- Canvas Asset presets, the built-in pixel and effects packs and plugin canvas presets. Boards that used them open with their uploads, group names and guide text kept.
+  ([#1310](https://github.com/WhiteTowerAI/ohmygame/pull/1310) by @dihuangdh)
+- Fix pixel art, Check pixel art and AI image cutout from Image tools. Remove background stays, and is turned off with a hint when no connected provider can remove backgrounds.
+  ([#1328](https://github.com/WhiteTowerAI/ohmygame/pull/1328) by @dihuangdh, [#1330](https://github.com/WhiteTowerAI/ohmygame/pull/1330) by @dihuangdh)
+
+### Fixed
+
+- Claude Code lists its models when it is signed in only through the `env` of `~/.claude/settings.json`, such as an API key or gateway.
+  ([#1365](https://github.com/WhiteTowerAI/ohmygame/pull/1365) by @xinyang6879)
+- Force-stopping Codex no longer leaves its background terminals running on macOS and Linux.
+  ([#1360](https://github.com/WhiteTowerAI/ohmygame/pull/1360) by @ShiYioo)
+- The plugin market offers only versions this OhMyGame can run, instead of an update that asks to update an app that is already up to date.
+  ([#1362](https://github.com/WhiteTowerAI/ohmygame/pull/1362) by @dogxii)
+- A plugin turned off for every project no longer turns its Skills on in projects that only followed that switch.
+  ([#1339](https://github.com/WhiteTowerAI/ohmygame/pull/1339) by @dogxii)
+- Setup previews light themes correctly in a dark window, leaving it in a new language switches every screen, and replaying it from Settings no longer brings it back.
+  ([#1322](https://github.com/WhiteTowerAI/ohmygame/pull/1322) by @dogxii)
+- Boards copied from an example or imported fit the view when first opened, default board names follow the app's language, and an empty template upload slot no longer fails its group.
+  ([#1336](https://github.com/WhiteTowerAI/ohmygame/pull/1336) by @dogxii, [#1310](https://github.com/WhiteTowerAI/ohmygame/pull/1310) by @dihuangdh)
+- The Canvas grid picker's cells stay square.
+  ([#1331](https://github.com/WhiteTowerAI/ohmygame/pull/1331) by @dihuangdh)
+- The main window is named OhMyGame in the taskbar and window switcher.
+  ([#1341](https://github.com/WhiteTowerAI/ohmygame/pull/1341) by @mutabalShawandar)
+
+## [0.0.0-beta.5.13] - 2026-12-03
+
+### Added
+
+- Media the agent generates (images, background removal, 3D models, animations, video and audio) is placed on the project's Canvas as nodes, linked to the nodes it was made from. Generating again adds a version to the same node. Agents can also look up 3D model options and animation moves before generating.
+  ([#1290](https://github.com/WhiteTowerAI/ohmygame/pull/1290) by @dogxii, [#1291](https://github.com/WhiteTowerAI/ohmygame/pull/1291) by @dogxii, [#1307](https://github.com/WhiteTowerAI/ohmygame/pull/1307) by @dogxii)
+- Turn off image, video, 3D, speech, sound effect or music generation for the agent, in Settings → Providers → Default models or for one project in Canvas.
+  ([#1303](https://github.com/WhiteTowerAI/ohmygame/pull/1303) by @dogxii)
+- Drop any folder or ZIP file onto Projects to import it, not only archives exported from OhMyGame.
+  ([#1264](https://github.com/WhiteTowerAI/ohmygame/pull/1264) by @dogxii)
+- Two games made by Community creators join the examples in Explore: Cloud Step Farm and Toy Lanes.
+  ([#1321](https://github.com/WhiteTowerAI/ohmygame/pull/1321) by @xinyang6879)
+
+### Changed
+
+- Settings → Providers lists each provider once in its group, with the ones you've added first and a new Added filter.
+  ([#1261](https://github.com/WhiteTowerAI/ohmygame/pull/1261) by @dogxii)
+- Plugin Discover is grouped by what plugins do and has a Mine tab. In a project, `@` lists only the engines and tools that are on there; turn plugins on from the project's Plugins sheet.
+  ([#1259](https://github.com/WhiteTowerAI/ohmygame/pull/1259) by @dogxii, [#1260](https://github.com/WhiteTowerAI/ohmygame/pull/1260) by @dogxii)
+- Canvas boards keep their layout in the board file, and pan and zoom stay on this computer. Projects move their canvas layout, asset records and generation history to the new format when opened.
+  ([#1287](https://github.com/WhiteTowerAI/ohmygame/pull/1287) by @dogxii, [#1288](https://github.com/WhiteTowerAI/ohmygame/pull/1288) by @dogxii, [#1292](https://github.com/WhiteTowerAI/ohmygame/pull/1292) by @dogxii, [#1294](https://github.com/WhiteTowerAI/ohmygame/pull/1294) by @dogxii, [#1298](https://github.com/WhiteTowerAI/ohmygame/pull/1298) by @dogxii)
+- Rename a Canvas node or group in place instead of in a details dialog, and copy a node's ID from its menu.
+  ([#1262](https://github.com/WhiteTowerAI/ohmygame/pull/1262) by @dihuangdh)
+- Liking a Community game needs an account; signed-out likes open sign-in.
+  ([#1272](https://github.com/WhiteTowerAI/ohmygame/pull/1272) by @dogxii)
+- Godot is offered as a plugin project type, after Web Game, General Game and Asset Canvas.
+  ([#1238](https://github.com/WhiteTowerAI/ohmygame/pull/1238) by @dihuangdh)
+- Search moves to an icon beside the logo in the sidebar; ⌘K / Ctrl+K still opens it.
+  ([#1312](https://github.com/WhiteTowerAI/ohmygame/pull/1312) by @dogxii)
+- ElevenLabs 0.2.0 adds Eleven v4 Turbo, Music v2 and Scribe v3 and drops the models ElevenLabs retired.
+  ([#1308](https://github.com/WhiteTowerAI/ohmygame/pull/1308) by @dogxii)
+- Smaller desktop download, faster startup, smoother dragging on large canvases, lighter project galleries, lower memory while publishing, and fewer canvas rereads by the agent.
+  ([#1265](https://github.com/WhiteTowerAI/ohmygame/pull/1265) by @dogxii, [#1266](https://github.com/WhiteTowerAI/ohmygame/pull/1266) by @dogxii, [#1267](https://github.com/WhiteTowerAI/ohmygame/pull/1267) by @dogxii, [#1270](https://github.com/WhiteTowerAI/ohmygame/pull/1270) by @dogxii, [#1269](https://github.com/WhiteTowerAI/ohmygame/pull/1269) by @dogxii, [#1284](https://github.com/WhiteTowerAI/ohmygame/pull/1284) by @dogxii)
+
+### Fixed
+
+- Accounts signed in with email no longer show the email address as their name.
+  ([#1314](https://github.com/WhiteTowerAI/ohmygame/pull/1314) by @dogxii)
+- A project's Assets lists the asset sources of the plugins on in that project.
+  ([#1247](https://github.com/WhiteTowerAI/ohmygame/pull/1247) by @dogxii)
+- OpenRouter videos survive a brief failure while their status is checked.
+  ([#1237](https://github.com/WhiteTowerAI/ohmygame/pull/1237) by @Aden-Q)
+- Canvas edits are saved before opening provider settings, and creating a blank project keeps any error in its own dialog.
+  ([#1230](https://github.com/WhiteTowerAI/ohmygame/pull/1230) by @dogxii, [#1229](https://github.com/WhiteTowerAI/ohmygame/pull/1229) by @dogxii)
+- The renderer releases panels, canvases and images it no longer shows, and the main window reloads after a crash.
+  ([#1274](https://github.com/WhiteTowerAI/ohmygame/pull/1274) by @ShiYioo)
+- The background service stops when the app that started it goes away.
+  ([#1309](https://github.com/WhiteTowerAI/ohmygame/pull/1309) by @dogxii)
+- Windows tray badges keep their size at display scaling above 100%, and notifications keep arriving after one fails.
+  ([#1255](https://github.com/WhiteTowerAI/ohmygame/pull/1255) by @ShiYioo)
+- Closing a game while its recording starts no longer leaves a hidden window behind.
+  ([#1257](https://github.com/WhiteTowerAI/ohmygame/pull/1257) by @ShiYioo)
+- Settings uses the whole window, and long model names no longer crowd the prompt toolbar.
+  ([#1263](https://github.com/WhiteTowerAI/ohmygame/pull/1263) by @xinyang6879)
 ## [0.0.0-beta.5.12] - 2026-12-01
 
 ### Added

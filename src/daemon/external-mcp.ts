@@ -36,9 +36,9 @@ export const EXTERNAL_PROJECT_TOOLS = [
   "generate_3d_asset",
   "animate_3d_asset",
   "generate_audio",
-  "canvas_check",
+  "canvas_read",
+  "canvas_edit",
   "project_guide",
-  "canvas_initialize",
   "generate_canvas_media",
   "asset_search",
   "game_use",
@@ -77,6 +77,7 @@ const INSTRUCTIONS = [
   `Call ${MEDIA_MODEL_QUERY} when you need to know the selected project’s effective model or its capabilities.`,
   "Generation tools return their result when it is ready within about 45 seconds; otherwise they return a jobId. Call wait_job with it until the job finishes, and do not start the same generation again.",
   "Generated files are saved in the project workspace; results name each file's workspace-relative path. Read them with your own file tools.",
+  "In a project with a canvas, media tools also put what they make on it and say which board and node; to redo one, call the tool again with that boardId and nodeId.",
 ].join("\n");
 
 const OWN_TOOLS: BridgeTool[] = [

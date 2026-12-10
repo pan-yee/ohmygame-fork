@@ -100,7 +100,9 @@ where an unset kind uses the global one. They are stored as `speech`,
 `sound-effect` and `music` in the same places as the others: the provider
 preferences (`defaultSpeechModel`, `defaultSoundEffectModel`,
 `defaultMusicModel`), `PUT`/`DELETE /audio-models/<kind>/default`, and a
-project's `mediaModelDefaults`.
+project's `mediaModelDefaults`. Each kind can also be turned off for the agent
+on its own, such as music while speech stays on; see
+[runtime](runtime.md) for **Off**.
 
 When a request names no model, its `kind` resolves to the project default, then
 the global default, then the automatic choice. A request without a `kind`, such
@@ -150,7 +152,7 @@ for models that speak; sound-effect and music-only models ignore them.
 Audio reference uploads, trimming and image/audio references are no longer
 available in audio nodes or generation requests. Saved `audioReferences`,
 `audioReferenceSerial` and `subtitles` are dropped when a board, draft, copied
-node or plugin preset loads, and canvas_check reports those nodes until the
+node or plugin preset loads, and canvas_read reports those nodes until the
 board is saved. Image and video generation keep their references.
 
 Node settings survive save/reopen and copy/paste. A new audio node starts

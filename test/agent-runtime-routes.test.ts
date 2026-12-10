@@ -152,6 +152,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (m.method === "initialize") return reply({ protocolVersion: 1, agentCapabilities: { mcpCapabilities: { http: true } } });
   if (m.method === "session/new") return reply({ sessionId: "fake-session", configOptions: [{ id: "model", name: "Model", category: "model", type: "select", currentValue: "fake-model", options: [{ value: "fake-model", name: "Fake model" }] }] });
   if (m.method === "session/prompt") {
+    require("node:fs").writeFileSync(__filename + ".prompt", JSON.stringify(m.params.prompt));
     send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: m.params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ACP reply" } } } });
     return reply({ stopReason: "end_turn" });
   }
@@ -232,10 +233,18 @@ describe("coding agent routes", () => {
     expect((await call("POST", `/agent-runtimes/${id}/login`)).body).toEqual({ command: "fake-acp login" });
 
     const project = (await call<ProjectState>("POST", "/projects", {})).body;
+    const localSkill = path.join(dataDirectory, "scope-pixel");
+    await mkdir(localSkill);
+    await writeFile(path.join(localSkill, "SKILL.md"), "---\nname: scope-pixel\ndescription: Draw pixels.\n---\nUse the palette.");
+    expect((await call("POST", "/skills", { scope: "project", project: project.id, source: { type: "directory", path: localSkill } })).status).toBe(201);
     const chat = (await call<ConversationSummary>("POST", `/projects/${project.id}/conversations`, { model: { provider: id, id: "fake-model" } })).body;
     const base = `/projects/${project.id}/conversations/${chat.id}`;
-    expect(await call("POST", `${base}/turns`, { prompt: "Hello" })).toMatchObject({ status: 202 });
+    expect(await call("POST", `${base}/turns`, { prompt: "Use $scope-pixel" })).toMatchObject({ status: 202 });
     await vi.waitFor(async () => expect(JSON.stringify((await call<ConversationDetail>("GET", base)).body)).toContain("ACP reply"), { timeout: 10_000 });
+
+    const prompt: Array<{ text?: string }> = JSON.parse(await readFile(executable + ".prompt", "utf8"));
+    const instruction = prompt.find((item) => item.text?.startsWith("Read and follow these Skills"));
+    expect(instruction?.text).toContain("/scope-pixel/SKILL.md");
 
     expect((await call("PUT", "/plugin-store/acme/fake-acp/every-project", { on: false })).status).toBe(204);
     await vi.waitFor(async () =>
@@ -277,6 +286,17 @@ describe("coding agent routes", () => {
       expect(
         (await call("PATCH", "/agent-runtimes/codex-cli", { permissionMode })).status,
       ).toBe(400);
+  });
+
+  it("refuses to stop a Codex task of a conversation with no running agent, or one that does not exist", async () => {
+    const { call } = await start();
+    const project = (await call<ProjectState>("POST", "/projects", {})).body;
+    const chat = (await call<ConversationSummary>("POST", `/projects/${project.id}/conversations`, {})).body;
+    const cancel = (projectId: string, conversationId: string) =>
+      call<{ error: string }>("POST", `/projects/${projectId}/conversations/${conversationId}/native-tasks/task-1/cancel`);
+    expect(await cancel(project.id, chat.id)).toEqual({ status: 409, body: { error: "The agent has no active native tasks" } });
+    expect((await cancel(project.id, "missing")).status).toBe(404);
+    expect((await cancel("missing", chat.id)).status).toBe(404);
   });
 
   it.skipIf(process.platform === "win32")("isolates Codex account homes, login, catalogs, usage and shared servers", async () => {
@@ -798,14 +818,14 @@ describe("coding agent routes", () => {
 
   it.skipIf(process.platform === "win32")("persists the start step and completes setup using only a CLI", async () => {
     const { call, claude } = await start();
-    expect((await call("PUT", "/settings/onboarding", { status: "pending", step: "start" })).status).toBe(200);
-    expect((await call<{ step: string }>("GET", "/settings/onboarding")).body.step).toBe("start");
-    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "start" })).status).toBe(409);
+    expect((await call("PUT", "/settings/onboarding", { status: "pending", step: "connect" })).status).toBe(200);
+    expect((await call<{ step: string }>("GET", "/settings/onboarding")).body.step).toBe("connect");
+    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "connect" })).status).toBe(409);
     await call("PATCH", "/agent-runtimes/claude-code-cli", { binaryPath: claude, enabled: true });
     await call("PUT", "/models/default", { model: { provider: "claude-code-cli", id: "sonnet" }, nativeReasoningLevel: "high" });
-    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "start" })).status).toBe(200);
+    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "connect" })).status).toBe(200);
     await call("PATCH", "/agent-runtimes/claude-code-cli", { enabled: false });
-    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "start" })).status).toBe(409);
+    expect((await call("PUT", "/settings/onboarding", { status: "completed", step: "connect" })).status).toBe(409);
   });
 
   it("branches a completed stored response through the API and rejects invalid targets", async () => {
@@ -969,6 +989,29 @@ describe("coding agent routes", () => {
   it.skipIf(process.platform === "win32")("accepts models returned by Claude initialize without requesting list_models", async () => {
     const { call, claude } = await start(
       FAKE_CLAUDE.replace('=== "list_models"', '=== "initialize"'),
+    );
+    await call("PATCH", "/agent-runtimes/claude-code-cli", {
+      binaryPath: claude,
+      enabled: true,
+    });
+    const catalog = await call<AgentModelCatalog>("GET", "/models?runtimes=1");
+    expect(
+      catalog.body.models
+        .filter((model) => isAgentRuntimeId(model.provider))
+        .map((model) => model.id),
+    ).toEqual(["sonnet", "haiku"]);
+  });
+
+  it.skipIf(process.platform === "win32")("lists Claude models signed in only through user settings", async () => {
+    // The sign-in lives in ~/.claude/settings.json's env: without the user
+    // settings, Claude Code falls back to an expired claude.ai session and exits.
+    const { call, claude } = await start(
+      FAKE_CLAUDE.replace(
+        'const readline = require("node:readline");',
+        `const sources = args.includes("--setting-sources") ? args[args.indexOf("--setting-sources") + 1] : "user,project,local";
+if (!sources.split(",").includes("user")) { console.error("Your Claude session has expired. Sign in again to continue (claude auth login)."); process.exit(1); }
+const readline = require("node:readline");`,
+      ),
     );
     await call("PATCH", "/agent-runtimes/claude-code-cli", {
       binaryPath: claude,

@@ -74,7 +74,7 @@
    quiet headings; the current model has a check. */
 .model-picker {
   position: fixed;
-  z-index: 200;
+  z-index: var(--z-picker);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -219,6 +219,21 @@
   font-size: var(--text-sm);
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* A selected provider can include a long plugin-qualified name. Keep it from
+   taking the whole tab row while preserving the row's horizontal scrolling. */
+.model-picker-tabs button[aria-selected="true"] {
+  max-width: min(220px, 50%);
+  overflow: hidden;
+}
+
+/* The button is a flex row, so the ellipsis belongs on the name's own box. */
+.model-picker-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .model-picker-tabs button:hover,

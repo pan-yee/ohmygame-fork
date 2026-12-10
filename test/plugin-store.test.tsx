@@ -42,12 +42,16 @@ const api = {
     { id: "story", name: "Story", type: "interactive-story", updatedAt: "2026-01-03T00:00:00.000Z" },
     { id: "godot", name: "Godot game", type: "godot-game", pluginType: { id: "ohmygame/godot:godot-game", plugin: "ohmygame/godot", preview: "web-build" }, updatedAt: "2026-01-01T00:00:00.000Z" },
   ]),
+  listProjectTypes: vi.fn(async () => [
+    { id: "ohmygame/godot:godot-game", title: "Godot game", plugin: { id: "ohmygame/godot", version: "1.0.0" } },
+    { id: "acme/maker:game", title: "Maker game", plugin: { id: "acme/maker", version: "1.0.0" } },
+  ]),
 };
 vi.doMock(path.resolve("src/renderer/api.ts"), async () => ({
   ...(await vi.importActual(path.resolve("src/renderer/api.ts"))),
   ...api,
 }));
-const { groupStorePlugins, marketBlocks, StorePluginRow, StorePluginDetail: Detail, useEveryProjectSwitch, SessionBackgroundPrompt } = await import("../src/renderer/plugin-store.js");
+const { groupStorePlugins, marketBlocks, marketNeedsApp, marketUpdate, sourceUpdate, StorePluginRow, StorePluginDetail: Detail, useEveryProjectSwitch, SessionBackgroundPrompt } = await import("../src/renderer/plugin-store.js");
 
 function StorePluginDetail(props: Omit<ComponentProps<typeof Detail>, "everyProject">) {
   const everyProject = useEveryProjectSwitch(props.onChanged);
@@ -409,7 +413,7 @@ it("tries an example in a project it suits, turning it on there, or in a new one
   // The app leaves for the conversation; opening the picker again starts over.
   await act(async () => button("Build a level").click());
   await act(async () => document.querySelector<HTMLButtonElement>(".project-switcher-footer button")!.click());
-  expect(onTry).toHaveBeenLastCalledWith(target, "Build a level", undefined);
+  expect(onTry).toHaveBeenLastCalledWith({ ...target, newProjectType: "acme/maker:game" }, "Build a level", undefined);
 });
 
 it("offers Try without allowing first, holds it back in safe mode, and offers no new project of a type only a plugin adds", async () => {
@@ -429,13 +433,14 @@ it("offers Try without allowing first, holds it back in safe mode, and offers no
   expect(document.querySelector(".project-switcher-footer")).toBeNull();
 });
 
-it("offers a new project of the app's type a plugin's own type goes with", async () => {
+it("offers a compatible available plugin type for a plugin that contributes no type", async () => {
   const onTry = vi.fn(async () => {});
-  const [group] = groupStorePlugins([row("1.0.0", { examples: ["Build a level"], appliesTo: ["ohmygame/godot:godot-game"], grants: { enabled: true, allowed: ["native", "network:api.example.com"] } })]);
+  const plugin = row("1.0.0", { examples: ["Build a level"], appliesTo: ["ohmygame/godot:godot-game"], grants: { enabled: true, allowed: ["native", "network:api.example.com"] } });
+  const [group] = groupStorePlugins([{ ...plugin, adds: { ...plugin.adds, projectTypes: [] } }]);
   await act(async () => root.render(<StorePluginDetail group={group!} onChanged={async () => {}} onRemoved={() => {}} onTry={onTry} />));
   await act(async () => button("Build a level").click());
   await act(async () => document.querySelector<HTMLButtonElement>(".project-switcher-footer button")!.click());
-  expect(onTry).toHaveBeenCalledWith({ turnOn: "acme/maker", mention: { name: "maker", marketplaceId: "acme", displayName: "Maker" }, newProjectType: "godot-game" }, "Build a level", undefined);
+  expect(onTry).toHaveBeenCalledWith({ turnOn: "acme/maker", mention: { name: "maker", marketplaceId: "acme", displayName: "Maker" }, newProjectType: "ohmygame/godot:godot-game" }, "Build a level", undefined);
 });
 
 it("keeps a Skill's content below empty metadata", async () => {
@@ -449,13 +454,32 @@ it("keeps a Skill's content below empty metadata", async () => {
   expect(content.textContent).toContain("Last part");
 });
 
+it("keeps existing projects usable when the type for a new project fails to load", async () => {
+  const onTry = vi.fn(async () => {});
+  const [group] = groupStorePlugins([row("1.0.0", { examples: ["Build a level"], appliesTo: ["ohmygame/godot:godot-game"] })]);
+  api.listProjectTypes.mockRejectedValueOnce(new Error("types offline"));
+  await act(async () => root.render(<StorePluginDetail group={group!} onChanged={async () => {}} onRemoved={() => {}} onTry={onTry} />));
+  await act(async () => button("Build a level").click());
+  expect(document.querySelector(".project-switcher-item strong")?.textContent).toBe("Godot game");
+  await act(async () => button("Retry").click());
+  expect(api.listProjects).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".project-switcher-footer button")?.textContent).toContain("Maker game");
+  onTry.mockRejectedValueOnce(new Error("could not start conversation"));
+  await act(async () => document.querySelector<HTMLButtonElement>(".project-switcher-footer button")!.click());
+  expect(document.body.textContent).toContain("could not start conversation");
+  await act(async () => button("Retry").click());
+  expect(onTry).toHaveBeenCalledTimes(1);
+  await act(async () => document.querySelector<HTMLButtonElement>(".project-switcher-item")!.click());
+  expect(onTry).toHaveBeenCalledWith(expect.anything(), "Build a level", "godot");
+});
+
 it("offers a new project of the plugin's own type over a general one", async () => {
   const onTry = vi.fn(async () => {});
   const [group] = groupStorePlugins([row("1.0.0", { id: "ohmygame/godot", examples: ["Build a level"], appliesTo: ["general", "ohmygame/godot:godot-game"], grants: { enabled: true, allowed: ["native", "network:api.example.com"] } })]);
   await act(async () => root.render(<StorePluginDetail group={group!} onChanged={async () => {}} onRemoved={() => {}} onTry={onTry} />));
   await act(async () => button("Build a level").click());
   await act(async () => document.querySelector<HTMLButtonElement>(".project-switcher-footer button")!.click());
-  expect(onTry).toHaveBeenCalledWith({ turnOn: "ohmygame/godot", mention: { name: "godot", marketplaceId: "ohmygame", displayName: "Maker" }, newProjectType: "godot-game" }, "Build a level", undefined);
+  expect(onTry).toHaveBeenCalledWith({ turnOn: "ohmygame/godot", mention: { name: "godot", marketplaceId: "ohmygame", displayName: "Maker" }, newProjectType: "ohmygame/godot:godot-game" }, "Build a level", undefined);
 });
 
 it("tries a plugin on in every project by mentioning it, in projects of a kind it names", async () => {
@@ -481,7 +505,9 @@ it("says a preinstalled plugin came with the app, where from, and that it can be
     origin: { type: "github", repository: "example/tools", commit: "abc123" },
   })]);
   await act(async () => root.render(<StorePluginDetail group={group!} onChanged={async () => {}} onRemoved={() => {}} />));
-  expect(document.querySelector("h1")!.textContent).toContain("Included");
+  // Its information says so; the name carries no second mark for it.
+  expect(document.querySelector("h1")!.textContent).not.toContain("Included");
+  expect(document.querySelector(".plugin-props")!.textContent).toContain("Included with OhMyGame");
   expect(document.querySelector<HTMLAnchorElement>('a[href="https://github.com/example/tools"]')).not.toBeNull();
   await chooseFromMenu("Uninstall");
   expect(document.body.textContent).toContain("Version 1.0.0 and its files");
@@ -767,7 +793,8 @@ it("offers an in-place Update button on rows with available updates and shows it
   };
   await act(async () => root.render(<StorePluginRow group={group!} market={market} selected={false} onUpdate={onUpdate} onOpen={onOpen} />));
   expect(host.querySelector(".installed-plugin-title")?.textContent).toBe("Maker");
-  expect(host.querySelector(".installed-plugin-meta")?.textContent).toBe("1.0.0 @acme");
+  // As in Discover: a community plugin says whose it is.
+  expect(host.querySelector(".installed-plugin-meta")?.textContent).toBe("Community · @acme");
   const updateButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="Update Maker"]');
   expect(updateButton()?.title).toBe("Update to 1.2.0");
   expect(updateButton()?.disabled).toBe(false);
@@ -797,6 +824,31 @@ it("offers an in-place Update button on rows with available updates and shows it
   expect(updateButton()).toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".installed-plugin-open")!.click());
   expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it("offers no update that needs a newer OhMyGame, and says which version waits for it", async () => {
+  const origin = { type: "github", repository: "acme/maker", commit: "c".repeat(40), release: "v1.0.0" } as const;
+  const [group] = groupStorePlugins([row("1.0.0", { origin })]);
+  const listing = (version: string, needsApp?: string) => ({
+    status: "ready" as const,
+    plugins: [{ id: "acme/maker", version, ...(needsApp ? { needsApp } : {}), displayName: "Maker", description: "Make games.", asks: [], adds: {}, featured: false, sourceVerified: false, repository: "https://github.com/acme/maker" }],
+    blocked: [],
+  });
+  // 1.1.0 runs here and 2.0.0 doesn't yet: the update is to 1.1.0.
+  expect(marketUpdate(group!.plugin, listing("1.1.0", "2.0.0"))?.version).toBe("1.1.0");
+  expect(marketNeedsApp(group!.plugin, listing("1.1.0", "2.0.0"))).toBe("2.0.0");
+  // Only a version that needs the app is newer: no update, only the note.
+  expect(marketUpdate(group!.plugin, listing("2.0.0", "2.0.0"))).toBeUndefined();
+  expect(marketNeedsApp(group!.plugin, listing("2.0.0", "2.0.0"))).toBe("2.0.0");
+  // Nor one the update check found before the market said so.
+  const found = [{ id: "acme/maker", version: "2.0.0", source: { type: "market" as const, id: "acme/maker", version: "2.0.0" } }];
+  expect(sourceUpdate(group!.plugin, listing("2.0.0", "2.0.0"), found)).toBeUndefined();
+  expect(sourceUpdate(group!.plugin, listing("1.0.0"), found)?.version).toBe("2.0.0");
+  await act(async () => root.render(<StorePluginRow group={group!} market={listing("2.0.0", "2.0.0")} selected={false} onUpdate={vi.fn()} onOpen={vi.fn()} />));
+  expect(host.querySelector('button[aria-label="Update Maker"]')).toBeNull();
+  await act(async () => root.render(<StorePluginDetail group={group!} market={listing("2.0.0", "2.0.0")} onChanged={async () => {}} onRemoved={() => {}} onUpdate={vi.fn()} />));
+  expect(document.body.textContent).not.toContain("Update to 2.0.0");
+  expect(document.body.textContent).toContain("v2.0.0 needs a newer OhMyGame");
 });
 
 /** Picks an item from the plugin page's ⋯ menu. */

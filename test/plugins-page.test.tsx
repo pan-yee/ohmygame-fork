@@ -68,18 +68,29 @@ describe("PluginsSettings", () => {
   it("renders the plugin catalog", () => {
     const html = renderToStaticMarkup(<PluginsSettings onPluginChange={() => undefined} onTryPlugin={async () => undefined} />);
 
-    expect(html).toContain("<h1>Plugins</h1>");
+    expect(html).toContain("<h1 class=\"visually-hidden\">Plugins</h1>");
     expect(html).toContain("Loading plugins");
     expect(html).toContain('role="tablist"');
     expect(html).toContain('role="tabpanel"');
   });
 
-  it("opens plugin details from the route beside Discover's list, which closes back to it", () => {
-    const html = renderToStaticMarkup(<PluginsSettings pluginId="ohmygame/web-game-studio" onPluginChange={() => undefined} onTryPlugin={async () => undefined} />);
-
-    expect(html).toContain('aria-label="Close"');
-    expect(html).toContain("Loading plugin");
-    expect(html).not.toContain("</span>Plugins</button>");
+  it("opens plugin details from the route in a dialog over Discover, which closes back to it", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    store = [pluginRow("acme/alpha", "Alpha", "1.0.0", "acme/alpha")];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onTabChange = vi.fn();
+    await act(async () => root.render(<PluginsSettings pluginId="acme/alpha" onPluginChange={() => undefined} onTabChange={onTabChange} onTryPlugin={async () => undefined} />));
+    const open = document.querySelector(".discover-dialog")!;
+    expect(open.getAttribute("aria-label")).toBe("Alpha");
+    expect(open.querySelector(".plugin-head h1")?.textContent).toContain("Alpha");
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Discover");
+    await act(async () => open.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(onTabChange).toHaveBeenCalledWith("discover");
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
   });
 
   describe("Installed", () => {
@@ -138,19 +149,17 @@ describe("PluginsSettings", () => {
         store = store.map((plugin) => plugin.id === id ? { ...plugin, everyProject: on } : plugin);
       });
       await renderInstalled();
-      const scopes = () => [...host.querySelectorAll(".installed-plugin-scope")];
+      const scopes = () => [...host.querySelectorAll(".installed-plugin-title .ui-badge")].filter((badge) => badge.textContent === "On everywhere");
       const headings = () => [...host.querySelectorAll(".installed-plugin-group h2")].map((heading) => heading.textContent);
-      expect(headings()).toEqual(["Updates", "Others"]);
+      expect(headings()).toEqual(["Updates", "Other"]);
       expect(cards()).toEqual(["Alpha", "Beta", "Gamma"]);
-      const officialSeals = host.querySelectorAll('.installed-plugin-title [role="img"][aria-label="Official"]');
-      expect(officialSeals).toHaveLength(1);
-      expect(officialSeals[0]?.previousElementSibling?.textContent).toBe("Beta");
-      // The seal says whose it is, so the row doesn't repeat it.
-      expect(officialSeals[0]?.closest(".installed-plugin-row")?.querySelector(".installed-plugin-meta")?.textContent).toBe("1.0.0");
+      // A row is marked as a Discover row is: no seal, which is on the plugin's page, and whose it is only when it isn't OhMyGame's.
+      expect(host.querySelectorAll('.installed-plugin-title [role="img"][aria-label="Official"]')).toHaveLength(0);
+      const meta = (name: string) => [...host.querySelectorAll(".installed-plugin-row")].find((row) => row.querySelector(".installed-plugin-name")?.textContent === name)?.querySelector(".installed-plugin-meta")?.textContent;
+      expect(meta("Alpha")).toBe("Community · @acme");
+      expect(meta("Beta")).toBe(store.find((plugin) => plugin.displayName === "Beta")!.description);
       expect(scopes()).toHaveLength(1);
       expect(scopes()[0]?.closest(".installed-plugin-row")?.querySelector(".installed-plugin-name")?.textContent).toBe("Alpha");
-      expect(scopes()[0]?.previousElementSibling?.textContent).toBe("@acme");
-      expect(scopes()[0]?.querySelector(".visually-hidden")?.textContent).toBe("On in every project");
       const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
       await act(async () => toggle.click());
       expect(api.setStorePluginEveryProject).toHaveBeenCalledExactlyOnceWith("acme/alpha", false);

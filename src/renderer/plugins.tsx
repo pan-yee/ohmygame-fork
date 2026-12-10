@@ -2,7 +2,7 @@ import { useReadyRuntimeGeneration } from "./runtime-connection.js";
 import { PluginDraftPage, PluginDraftRow, pluginDrafts, usePluginWorkspaces } from "./plugin-builder.js";
 import { draftPlugin, draftSetupId } from "../shared/plugin-setup.js";
 import { openPluginBuilder } from "./plugin-builder-navigation.js";
-import { ChevronLeft, CirclePlus, Package, RefreshCw, Server, SlidersHorizontal, Sparkles, Spinner as SpinnerIcon, TriangleAlert, X } from "./icons.js";
+import { ChevronLeft, CirclePlus, Package, RefreshCw, Server, SlidersHorizontal, Sparkles, Spinner as SpinnerIcon, TriangleAlert } from "./icons.js";
 import { Activity, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PluginMarketSourcesDialog } from "./plugin-market-sources.js";
 import { type MarketPlugin, type PluginAddPreview, type PluginAddSource, type PluginMarketListing, type PluginSourceUpdate, type StorePlugin } from "../shared/plugins.js";
@@ -10,13 +10,15 @@ import { PERSONAL_PUBLISHER } from "../shared/plugin-manifest.js";
 import { addPlugin, ApiError, inspectAddedPlugin, listStorePlugins, readPluginMarket, readPluginStatus, readPluginUpdates, waitForRuntime } from "./api.js";
 import { groupStorePlugins, marketUpdate, sourceUpdate, type StorePluginGroup, StorePluginRow, StorePluginDetail, storePluginEnabled, storePluginSearchText, useInstalledPluginMenu, useEveryProjectSwitch } from "./plugin-store.js";
 import { MarketPluginPage } from "./plugin-catalog.js";
-import { DiscoverList, DiscoverView, type DiscoverShelf } from "./plugin-discover.js";
+import type { PluginRoleFacts } from "../shared/plugin-roles.js";
+import { DISCOVER_GROUPS, discoverGroupOf, discoverSequence, DiscoverView, type DiscoverShelf } from "./plugin-discover.js";
+import { DiscoverDialog } from "./discover-dialog.js";
 import { SidebarPageHeader } from "./sidebar-page.js";
-import { settingsHash, type PluginsSection, type PluginsTab } from "./routes.js";
+import { settingsHash, type PluginListTab, type PluginsSection, type PluginsTab } from "./routes.js";
 import { t } from "./i18n.js";
 import type { TryPlugin } from "./plugin-try.js";
 import { marketPluginSource, PluginAddDialog } from "./plugin-add-dialog.js";
-import { Alert, Button, DropdownMenu, Empty, IconButton, SearchInput, Spinner, Tabs, type MenuEntry } from "./ui/index.js";
+import { Alert, Button, DropdownMenu, Empty, SearchInput, Spinner, Tabs, type MenuEntry } from "./ui/index.js";
 import "./plugins.css";
 
 /**
@@ -32,7 +34,7 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
   section?: PluginsSection;
   /** The tab the route names; a plugin's page and back keep the one last shown. */
   tab?: PluginsTab;
-  onPluginChange: (pluginId?: string, tab?: "installed") => void;
+  onPluginChange: (pluginId?: string, tab?: PluginListTab) => void;
   onTabChange?: (tab: PluginsTab) => void;
   onTryPlugin: TryPlugin;
 }) {
@@ -49,7 +51,7 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
   const runtimeService = typeof window === "undefined" ? undefined : window.ohMyGameDesktop?.runtimeService;
   const restart = (mode: boolean) => void runtimeService?.restart({ safeMode: mode }).catch((cause: unknown) => setError(errorMessage(cause)));
   // Discover comes first, as in a store: what's installed is mostly switched on and off from projects.
-  const [tab, showTab] = useState<PluginsTab>(routeTab ?? "discover");
+  const [shownTab, showTab] = useState<PluginsTab>(routeTab ?? "discover");
   const [query, setQuery] = useState("");
   // Discover's section, or All; a link into one opens it. Kept while a plugin is open and across tabs.
   const [shelf, setShelf] = useState<DiscoverShelf>(section ?? "all");
@@ -61,7 +63,6 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
   const [compact, setCompact] = useState(false);
   const [lastInstalledId, setLastInstalledId] = useState<string>();
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const listScroll = useRef<number | undefined>(undefined);
   // A plugin just got from Discover: its page opens on Settings when it needs a key or other setting first.
   const [justAdded, setJustAdded] = useState<string>();
   useLayoutEffect(() => {
@@ -146,7 +147,7 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
     } else {
       setOperation(undefined);
       setJustAdded(id);
-      void refreshInstalled().then(() => onPluginChange(id, tab === "installed" ? tab : undefined));
+      void refreshInstalled().then(() => onPluginChange(id, tab === "discover" ? undefined : tab));
     }
   }
 
@@ -183,14 +184,21 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
     return target ? [{ plugin, target }] : [];
   });
   const updateIds = new Set(toUpdate.map(({ plugin }) => plugin.id));
-  // Installed in groups: what has an update, what the person makes, then the rest, each by name.
   const workspaces = usePluginWorkspaces();
   const drafts = pluginDrafts(workspaces.sessions ?? [], new Set(groups.map(({ plugin }) => plugin.id)), normalizedQuery);
-  const installedGroups = [
-    { id: "updates", title: t("plugins.groupUpdates"), plugins: matching.filter(({ plugin }) => updateIds.has(plugin.id)) },
-    { id: "mine", title: t("plugins.groupMine"), plugins: matching.filter(({ plugin }) => isMine(plugin) && !updateIds.has(plugin.id)) },
-    { id: "others", title: t("plugins.groupOthers"), plugins: matching.filter(({ plugin }) => !isMine(plugin) && !updateIds.has(plugin.id)) },
-  ].filter((group) => group.plugins.length || (group.id === "mine" && drafts.length));
+  const detail = pluginId ? groups.find(group => group.plugin.id === pluginId) : undefined;
+  // A draft isn't installed, so it is in Mine wherever a link to one says it is.
+  const tab: PluginsTab = shownTab === "installed" && pluginId && !detail && draftSetupId(pluginId) ? "mine" : shownTab;
+  // Installed: everything installed, the person's own included, by what has an update and then Discover's groups.
+  // Mine: the person's own, then their drafts. Each by name.
+  const installedGroups = tab === "mine"
+    ? [{ id: "mine", title: t("plugins.mineTab"), plugins: matching.filter(({ plugin }) => isMine(plugin)) }].filter((group) => group.plugins.length || drafts.length)
+    : [
+      { id: "updates", title: t("plugins.groupUpdates"), plugins: matching.filter(({ plugin }) => updateIds.has(plugin.id)) },
+      ...DISCOVER_GROUPS.map((id) => ({ id, title: t(`pluginCatalog.sections.${id}`), plugins: matching.filter(({ plugin }) =>
+        !updateIds.has(plugin.id) && discoverGroupOf(installedRoleFacts(plugin)) === id) })),
+    ].filter((group) => group.plugins.length);
+  const listTab: PluginListTab = tab === "mine" ? "mine" : "installed";
   const shownInstalled = installedGroups.flatMap((group) => group.plugins);
   // One group needs no heading.
   const groupHeadings = installedGroups.length > 1;
@@ -248,36 +256,25 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
   // Discover: the market in sections. A card opens the plugin's page, the same page an installed one has.
   const installedIds = new Set(groups.map(group => group.plugin.id));
   const marketPlugins = market?.plugins ?? [];
-  const detail = pluginId ? groups.find(group => group.plugin.id === pluginId) : undefined;
   // A plugin that isn't installed has the same page, from what the market says about it.
   const linked = pluginId && !detail ? marketPlugins.find(plugin => plugin.id === pluginId) : undefined;
   const page = pluginId;
 
   // A draft that isn't installed has its own page in Installed, under the plugin id it runs as.
-  // Back on Installed with nothing picked, the draft open there last comes back while it's still listed.
-  const rememberedDraft = !pluginId && lastInstalledId ? draftSetupId(lastInstalledId) : undefined;
+  // Back on Mine with nothing picked, the draft open there last comes back while it's still listed.
+  const rememberedDraft = !pluginId && tab === "mine" && lastInstalledId ? draftSetupId(lastInstalledId) : undefined;
   const draftId = pluginId && !detail ? draftSetupId(pluginId)
     : rememberedDraft && workspaces.sessions?.some((session) => session.id === rememberedDraft) ? rememberedDraft : undefined;
-  const inInstalled = tab === "installed" && (!pluginId || Boolean(detail) || Boolean(draftId));
-  // Opened from Discover, a plugin's page sits beside the list.
-  // A narrow window hides the list rather than leaving it, so the page keeps what's typed in it across a resize.
-  const split = Boolean(page) && !inInstalled && tab === "discover";
-  useEffect(() => {
-    if (!split) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // Esc closes what's on top first, and leaves a field to clear itself.
-      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
-      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
-      showCatalog();
-    };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [split, tab]);
-  const installedSelection = inInstalled && !draftId ? detail ?? groups.find(({ plugin }) => plugin.id === lastInstalledId) ?? shownInstalled[0] : undefined;
+  const inInstalled = tab !== "discover" && (!pluginId || Boolean(detail) || Boolean(draftId));
+  // Opened from Discover, a plugin's page opens over the cards, which stay where they were.
+  const inDialog = Boolean(page) && !inInstalled && tab === "discover";
+  // The cards in order, which the open one steps through.
+  const sequence = inDialog ? discoverSequence(marketPlugins, normalizedQuery, shelf) : [];
+  const installedSelection = inInstalled && !draftId ? detail ?? shownInstalled.find(({ plugin }) => plugin.id === lastInstalledId) ?? shownInstalled[0] : undefined;
   const selectedId = installedSelection?.plugin.id;
   const selectedDraft = inInstalled && draftId ? workspaces.sessions?.find(session => session.id === draftId) : undefined;
   const showInstalledDetail = Boolean((selectedId || selectedDraft) && (!compact || pluginId));
+  const installedListed = installedGroups.length > 0 || showInstalledDetail;
   useEffect(() => {
     if (!inInstalled || !pluginId) return;
     setLastInstalledId(pluginId);
@@ -287,16 +284,10 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
     if (!showInstalledDetail || !selectedId) return;
     setOpened((current) => current.has(selectedId) ? current : new Set([...current, selectedId]));
   }, [showInstalledDetail, selectedId]);
-  // A plugin's page starts at its top, and the list it was opened from comes back where it was.
-  const pageView = Boolean(page && !inInstalled);
+  // A plugin's own page starts at its top.
+  const pageView = Boolean(page && !inInstalled && !inDialog);
   useLayoutEffect(() => {
-    const scroller = pageRef.current?.closest<HTMLElement>(".sidebar-page");
-    if (!scroller) return;
-    if (pageView) scroller.scrollTop = 0;
-    else if (listScroll.current !== undefined) {
-      scroller.scrollTop = listScroll.current;
-      listScroll.current = undefined;
-    }
+    if (pageView) pageScroller()?.scrollTo({ top: 0 });
   }, [pageView, pluginId]);
   useLayoutEffect(() => {
     activeRoute.current = pluginId;
@@ -341,17 +332,8 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
     {/* The main index may be one the person set, so where it's set is right here. */}
     {market?.status === "unavailable" || market?.status === "stale" ? <Alert tone="info" title={t(market.status === "stale" ? "plugins.marketStale" : "plugins.marketUnavailable")}
       action={<Button variant="ghost" size="sm" disabled={installing} onClick={() => setMarketSettings(true)}>{t("pluginMarketSettings.open")}</Button>} /> : null}
-    {split && pluginId ? <div className="installed-plugins" data-compact={compact || undefined}>
-      <DiscoverList plugins={marketPlugins} installed={installedIds} query={normalizedQuery} shelf={shelf} selected={pluginId} hidden={compact} onOpen={openPlugin} />
-      <section className="installed-plugin-editor discover-open" aria-label={t("plugins.detailPane")}>
-        {/* Esc closes it too: back to the cards, where they were. */}
-        <IconButton className="discover-close" size="sm" label={t("common.close")} onClick={showCatalog}><X size="sm" /></IconButton>
-        {/* Keyed by plugin, so each opens at its top. */}
-        <div className="installed-plugin-document" key={pluginId}>{pluginPage()}</div>
-      </section>
-    </div>
-    : marketPlugins.length ? <DiscoverView plugins={marketPlugins} installed={installedIds} query={normalizedQuery}
-      shelf={shelf} onShelf={setShelf} onOpen={openPlugin} />
+    {marketPlugins.length ? <DiscoverView plugins={marketPlugins} installed={installedIds} query={normalizedQuery}
+      shelf={shelf} onShelf={setShelf} onOpen={onPluginChange} />
      : <Empty title={t("plugins.nothingToDiscover")} description={t("plugins.browseEmpty")} action={<div className="plugins-empty-actions">
       <Button disabled={installing} icon={<Package size="sm" />} onClick={() => openAddDialog()}>{t("pluginAdd.menu")}</Button>
       <Button icon={<Sparkles size="sm" />} onClick={createWithAi}>{t("plugins.createWithAi")}</Button>
@@ -370,8 +352,16 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
       action={<Button variant="ghost" size="sm" onClick={() => setUpdatedAll(undefined)}>{t("common.close")}</Button>}>
       {updatedAll.failed.length ? updatedAll.failed.join("; ") : null}
     </Alert> : null}
-    <div className="installed-plugins" data-compact={compact || undefined}>
-      <aside ref={inventoryRef} className="installed-plugin-inventory" aria-label={t("plugins.installedTab")} hidden={compact && showInstalledDetail}>
+    {/* Nothing to list: the panel says so across its width, with the next step. */}
+    {workspaces.error && !installedListed ? <Alert tone="danger" title={t("pluginBuilder.loadFailed", { error: workspaces.error })} /> : null}
+    {!installedListed ? tab === "mine"
+      ? <Empty fill title={normalizedQuery ? t("plugins.noMatch") : t("plugins.noneMine")} description={normalizedQuery ? undefined : t("plugins.noneMineHint")}
+        action={normalizedQuery ? undefined : <Button icon={<Sparkles size="sm" />} onClick={createWithAi}>{t("plugins.createWithAi")}</Button>} />
+      : <Empty fill title={groups.length ? t("plugins.noMatch") : t("plugins.noneInstalled")} action={!groups.length
+        ? <Button icon={<Package size="sm" />} onClick={() => setTab("discover")}>{t("plugins.discoverTab")}</Button> : undefined} />
+    : null}
+    <div className="installed-plugins" data-compact={compact || undefined} hidden={!installedListed}>
+      <aside ref={inventoryRef} className="installed-plugin-inventory" aria-label={t(`plugins.${listTab}Tab`)} hidden={compact && showInstalledDetail}>
         {workspaces.error ? <Alert tone="danger" title={t("pluginBuilder.loadFailed", { error: workspaces.error })} /> : null}
         {installedGroups.length ? installedGroups.map((group) => <section key={group.id} className="installed-plugin-group" aria-label={group.title}>
           {groupHeadings || group.id === "updates" ? <div className="installed-plugin-group-head">
@@ -389,23 +379,22 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
               menu={pluginMenu.menuFor(plugin)}
               onUpdate={() => void updatePlugin(plugin.plugin)} onOpen={() => {
                 if (compact) pendingFocus.current = "detail";
-                onPluginChange(plugin.plugin.id, "installed");
+                onPluginChange(plugin.plugin.id, listTab);
               }} />)}
             {group.id === "mine" ? drafts.map((session) => <PluginDraftRow key={session.id} session={session}
               selected={session.id === selectedDraft?.id} onOpen={() => {
                 if (compact) pendingFocus.current = "detail";
-                onPluginChange(draftPlugin(session.id), "installed");
+                onPluginChange(draftPlugin(session.id), "mine");
               }} onDeleted={() => draftDeleted(session.id)} onError={(cause) => setError(errorMessage(cause))} />) : null}
           </ul>
         </section>)
-          : <Empty title={groups.length || workspaces.sessions?.length ? t("plugins.noMatch") : t("plugins.noneInstalled")} action={!groups.length
-            ? <Button icon={<Package size="sm" />} onClick={() => setTab("discover")}>{t("plugins.discoverTab")}</Button> : undefined} />}
+          : null}
       </aside>
       <section className="installed-plugin-editor" aria-label={t("plugins.detailPane")} hidden={!showInstalledDetail}>
         {compact && showInstalledDetail ? <Button ref={detailBack} size="sm" variant="ghost" icon={<ChevronLeft size="sm" />} onClick={() => {
           pendingFocus.current = "row";
           showCatalog();
-        }}>{t("plugins.installedTab")}</Button> : null}
+        }}>{t(`plugins.${listTab}Tab`)}</Button> : null}
         {groups.filter(({ plugin }) => opened.has(plugin.id) || (showInstalledDetail && plugin.id === selectedId)).map((group) => <Activity
           key={group.plugin.id} mode={showInstalledDetail && group.plugin.id === selectedId ? "visible" : "hidden"}>
           <div className="installed-plugin-document">{editor(group, true)}</div>
@@ -417,45 +406,56 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
   </>;
 
   const pageError = error ?? everyProject.error ?? pluginMenu.error;
-  return <section ref={pageRef} className="plugins-page">
+  // Only a plugin's own page reads at the narrow width; the cards and the list beside a plugin widen.
+  const ownPage = Boolean(page && !inInstalled && !inDialog);
+  // A list beside a plugin takes the window's height, and each scrolls on its own.
+  const besideList = phase === "ready" && inInstalled && installedListed;
+  return <section ref={pageRef} className={`plugins-page${ownPage ? "" : " page-wide"}${besideList ? " is-split" : ""}`}>
     {safeMode ? <div className="plugins-safe-mode"><Alert tone="danger" title={t("pluginSafeMode.title")} action={runtimeService
       ? <Button size="sm" onClick={() => restart(false)}>{t("pluginSafeMode.restartNormally")}</Button> : undefined}>
       {t("pluginSafeMode.hint")}
     </Alert></div> : null}
     {phase === "ready" && pageError ? <Alert tone="danger" title={pageError} /> : null}
-    {page && !inInstalled && !split ? <>
+    {ownPage ? <>
       <div className="plugins-back">
         <Button variant="ghost" icon={<ChevronLeft size="sm" />} onClick={showCatalog}>{t("plugins.title")}</Button>
       </div>
       {pluginPage()}
     </> : <>
-      <SidebarPageHeader title={t("plugins.title")} actions={<div className="plugins-toolbar">
+      <SidebarPageHeader title={t("plugins.title")} lead={<Tabs<PluginsTab> variant="pills" label={t("plugins.title")} value={tab} onChange={setTab} tabs={[
+        { value: "discover", label: t("plugins.discoverTab") },
+        { value: "installed", label: t("plugins.installedTab"), attention: toUpdate.length ? t("plugins.updatesAvailable") : undefined },
+        { value: "mine", label: t("plugins.mineTab"), attention: toUpdate.some(({ plugin }) => isMine(plugin)) ? t("plugins.updatesAvailable") : undefined },
+      ]} />} actions={<div className="plugins-toolbar">
         {/* One search for whichever tab is open. */}
-        <SearchInput value={query} onChange={search} placeholder={t(tab === "installed" ? "plugins.searchInstalled" : "plugins.search")} label={t("plugins.searchLabel")} />
+        <SearchInput value={query} onChange={search} placeholder={t(tab === "installed" ? "plugins.searchInstalled" : tab === "mine" ? "plugins.searchMine" : "plugins.search")} label={t("plugins.searchLabel")} />
         <DropdownMenu placement="bottom-end" items={addItems} trigger={(props) => (
           <Button {...props} variant="primary" icon={<CirclePlus size="sm" />}>{t("plugins.add")}</Button>
         )} />
       </div>} />
-      <Tabs<PluginsTab> variant="pills" label={t("plugins.title")} value={tab} onChange={setTab} tabs={[
-        { value: "discover", label: t("plugins.discoverTab") },
-        { value: "installed", label: t("plugins.installedTab"), attention: toUpdate.length ? t("plugins.updatesAvailable") : undefined },
-      ]} />
       <div className="plugins-panel" role="tabpanel" aria-label={t(`plugins.${tab}Tab`)}>
-        {/* An open plugin's page says itself when it's loading, and keeps what's typed in it while the service reconnects. */}
-        {split ? discoverTab : <>
-          {phase === "loading" ? <PluginState>{t("plugins.loading")}</PluginState> : null}
-          {phase === "error" ? <PluginError message={error} onRetry={() => void load()} /> : null}
-          {phase === "ready" && tab === "discover" ? discoverTab : null}
-        </>}
+        {phase === "loading" ? <PluginState>{t("plugins.loading")}</PluginState> : null}
+        {phase === "error" ? <PluginError message={error} onRetry={() => void load()} /> : null}
+        {phase === "ready" && tab === "discover" ? discoverTab : null}
         {phase === "ready" && (inInstalled || opened.size > 0) ? <Activity mode={inInstalled ? "visible" : "hidden"}>
           <div className="installed-plugin-workspace">{installedTab}</div>
         </Activity> : null}
       </div>
     </>}
+    {/* An open plugin's page says itself when it's loading, and keeps what's typed in it while the service reconnects. Keyed by plugin, so each opens at its top. */}
+    {inDialog && pluginId ? <DiscoverDialog key={pluginId} label={(detail?.plugin ?? linked)?.displayName ?? t("plugins.detailPane")}
+      position={sequence.indexOf(pluginId)} total={sequence.length} onStep={(by) => {
+        const next = sequence[sequence.indexOf(pluginId) + by];
+        if (next) onPluginChange(next);
+      }} onClose={showCatalog}>{pluginPage()}</DiscoverDialog> : null}
     {pluginMenu.dialogs}
     {marketSettings ? <PluginMarketSourcesDialog sources={market?.sources} onClose={() => setMarketSettings(false)} onSaved={readMarket} /> : null}
     {dialog ? <PluginAddDialog {...dialog} onClose={() => setOperation(undefined)} onAdded={installedFromDialog} /> : null}
   </section>;
+
+  function pageScroller(): HTMLElement | null | undefined {
+    return pageRef.current?.closest<HTMLElement>(".sidebar-page");
+  }
 
   function headerSearch(): HTMLInputElement | null | undefined {
     return pageRef.current?.querySelector<HTMLInputElement>('.plugins-toolbar input[type="search"]');
@@ -467,15 +467,14 @@ export function PluginsSettings({ pluginId, section, tab: routeTab, onPluginChan
       ? editor(detail, false)
       : linked ? <MarketPluginPage key={linked.id} plugin={linked} getDisabled={installing} onGet={() => openAddDialog({ listed: linked })}
         // A keyword searches the whole market, not just the section it was opened from.
-        onSearch={(keyword) => { setShelf("all"); setQuery(keyword); listScroll.current = 0; showDiscover(); }} />
+        onSearch={(keyword) => { setShelf("all"); setQuery(keyword); pageScroller()?.scrollTo({ top: 0 }); showDiscover(); }} />
       : phase === "loading" || !market ? <PluginState>{t("plugins.loadingPlugin")}</PluginState>
-        : <PluginError message={error ?? t("pluginStore.notInstalled")} onRetry={() => { readMarket(); void load(); }} />;
-  }
-
-  function openPlugin(id: string): void {
-    // Where the cards were, to come back to; going from one plugin to the next keeps it.
-    if (!pluginId) listScroll.current = pageRef.current?.closest<HTMLElement>(".sidebar-page")?.scrollTop;
-    onPluginChange(id);
+        : error ? <PluginError message={error} onRetry={() => { readMarket(); void load(); }} />
+        // Neither installed nor listed: retrying won't find it, browsing might find what was meant.
+        : <div className="plugins-error-state">
+          <Empty fill icon={<Package size="md" />} title={t("pluginStore.notFound")} description={t("pluginStore.notFoundHint")}
+            action={<Button onClick={showDiscover}>{t("pluginStore.browse")}</Button>} />
+        </div>;
   }
 
   function showDiscover(): void {
@@ -534,4 +533,14 @@ function updateErrorMessage(cause: unknown): string {
     if (cause.code === "needs-plugin-update") return t("pluginAdd.needsPluginUpdate");
   }
   return errorMessage(cause);
+}
+
+/** What decides an installed plugin's Discover group, from what its manifest adds. */
+function installedRoleFacts(plugin: StorePlugin): PluginRoleFacts {
+  const { adds } = plugin;
+  return { categories: plugin.categories ?? [], adds: {
+    projectTypes: adds.projectTypes.length, agents: adds.agents.length, providers: adds.modelProviders.length,
+    panels: adds.panels.length, commands: adds.commands.length, mcpServers: adds.mcpServers.length,
+    tools: adds.tools, skills: adds.skills, hooks: adds.hooks?.length ?? 0, instructions: adds.instructions ? 1 : 0,
+  } };
 }

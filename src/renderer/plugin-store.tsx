@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { parsePluginJson, PLUGIN_JSON_MAX_BYTES } from "../shared/plugin-json.js";
-import { PROJECT_TYPE_IDS, type ProjectType } from "../shared/contracts.js";
+import { PROJECT_TYPE_IDS } from "../shared/contracts.js";
 import { isNewerPluginVersion, isOfficialRepository, OHMYGAME_GITHUB_OWNER, releaseJoins, type MarketBlock, type MarketPlugin, type PluginMarketListing, type PluginSourceUpdate, type PluginUninstallPreview, type StorePlugin, type StorePluginConfiguration } from "../shared/plugins.js";
-import { appWidePluginSuits, PLUGIN_PROJECT_KINDS, pluginAppliesTo } from "../shared/project-runtime.js";
+import { appWidePluginSuits, pluginAppliesTo, projectTypeForCreation } from "../shared/project-runtime.js";
 import { PERSONAL_PUBLISHER } from "../shared/plugin-manifest.js";
 import { openPluginBuilder } from "./plugin-builder-navigation.js";
 import { exportStorePlugin, readPluginScreenshotImage, readPluginUninstall, readStorePluginConfiguration, restartStorePlugin, saveStorePluginConfiguration, setStorePluginEveryProject, uninstallStorePlugin } from "./api.js";
 import { appliesToLabels, categoryLabel, isOfficialPlugin, PluginKeywords, pluginPublisherName, PluginScreenshots, repositoryLabel } from "./plugin-catalog.js";
-import { OfficialMark, PluginMarks } from "./plugin-marks.js";
+import { PluginMarks } from "./plugin-marks.js";
 import { formatBytes } from "./format-bytes.js";
 import { t } from "./i18n.js";
 import { PluginAddsList, pluginAddRows, PluginHead } from "./plugin-summary.js";
@@ -94,35 +94,28 @@ export function storePluginSearchText(plugin: StorePlugin): string {
     ...plugin.adds.modelProviders, ...plugin.adds.agents, ...plugin.skills.map(({ name }) => name)].join(" ").toLowerCase();
 }
 
-/** The app's project types a plugin's `appliesTo` names. */
-function suitedProjectTypes(plugin: StorePlugin): ProjectType[] {
-  return plugin.appliesTo ? PROJECT_TYPE_IDS.filter((type) => pluginAppliesTo(plugin.appliesTo, type)) : [];
-}
-
 /**
  * Trying an installed plugin: a project it suits, or a new one, where it is
  * turned on and a conversation starts with a prompt that mentions it.
  */
 export function useStorePluginTry(plugin: StorePlugin, onTry: TryPlugin | undefined) {
+  const providesType = plugin.adds.projectTypes.length > 0;
+  const builtIn = plugin.appliesTo ? PROJECT_TYPE_IDS.find((type) =>
+    projectTypeForCreation(type) === type && pluginAppliesTo(plugin.appliesTo, type)) : "web-game";
   return usePluginTry({
     displayName: plugin.displayName,
     suits: (project) => appWidePluginSuits(plugin.appliesTo, project) || project.pluginType?.plugin === plugin.id,
     emptyLabel: t("plugins.noCompatibleProjects"),
+    findProjectType: providesType || !builtIn ? (types) => types.find((type) => type.plugin && (providesType
+      ? type.plugin.id === plugin.id : pluginAppliesTo(plugin.appliesTo, type.id))) : undefined,
     target: {
       // It is turned on in the project, if it isn't yet, and the prompt mentions it.
       turnOn: plugin.id,
       mention: { name: plugin.id.slice(plugin.id.indexOf("/") + 1), marketplaceId: plugin.id.slice(0, plugin.id.indexOf("/")), displayName: plugin.displayName },
-      newProjectType: newProjectType(plugin),
+      newProjectType: builtIn,
     },
     onTry: onTry ?? (async () => {}),
   });
-}
-
-/** The app's project type a new project to try it in gets: the plugin's own if it has one, else the first that suits it. */
-function newProjectType(plugin: StorePlugin): ProjectType | undefined {
-  const kinds: Record<string, string> = PLUGIN_PROJECT_KINDS;
-  return PROJECT_TYPE_IDS.find((type) => kinds[type]?.startsWith(`${plugin.id}:`))
-    ?? (plugin.appliesTo ? suitedProjectTypes(plugin)[0] : "web-game");
 }
 
 /**
@@ -167,18 +160,34 @@ function StoreTile({ plugin, large = false }: { plugin: StorePlugin; large?: boo
  * repository (or OhMyGame's own from npm): from anywhere else it couldn't
  * join. One added from a GitHub branch updates from that branch.
  */
-export function marketUpdate(plugin: StorePlugin, market: PluginMarketListing | undefined): MarketPlugin | undefined {
+/** What the market lists for a plugin installed from it, by the same repository. */
+function marketListing(plugin: StorePlugin, market: PluginMarketListing | undefined): MarketPlugin | undefined {
   const origin = plugin.origin;
   if (origin?.type !== "npm" && (origin?.type !== "github" || origin.release === undefined)) return undefined;
   const listed = market?.plugins.find((item) => item.id === plugin.id);
   const repository = listed?.repository?.replace(/^https:\/\/github\.com\//, "");
-  return listed && repository && releaseJoins(origin, repository) && isNewerPluginVersion(listed.version, plugin.version) ? listed : undefined;
+  return listed && repository && releaseJoins(origin, repository) ? listed : undefined;
+}
+
+/** A newer version on the market that this app can run. */
+export function marketUpdate(plugin: StorePlugin, market: PluginMarketListing | undefined): MarketPlugin | undefined {
+  const listed = marketListing(plugin, market);
+  // Its only newer version needs a newer OhMyGame, so updating would be refused.
+  return listed && listed.needsApp !== listed.version && isNewerPluginVersion(listed.version, plugin.version) ? listed : undefined;
+}
+
+/** A newer version on the market that needs a newer OhMyGame than this one. */
+export function marketNeedsApp(plugin: StorePlugin, market: PluginMarketListing | undefined): string | undefined {
+  const needsApp = marketListing(plugin, market)?.needsApp;
+  return needsApp && isNewerPluginVersion(needsApp, plugin.version) ? needsApp : undefined;
 }
 
 /** A newer package where it came from, when the market doesn't offer one: it updates through the same review. */
 export function sourceUpdate(plugin: StorePlugin, market: PluginMarketListing | undefined, updates: readonly PluginSourceUpdate[] | undefined): PluginSourceUpdate | undefined {
   if (marketUpdate(plugin, market)) return undefined;
   const update = updates?.find((item) => item.id === plugin.id);
+  // Found before the market said that version needs a newer OhMyGame.
+  if (update?.version && update.source.type === "market" && update.version === marketListing(plugin, market)?.needsApp) return undefined;
   // Checked before it was updated: until the next check, one already installed isn't offered.
   if (update?.version) return isNewerPluginVersion(update.version, plugin.version) ? update : undefined;
   return update?.commit && plugin.origin?.type === "github" && update.commit === plugin.origin.commit ? undefined : update;
@@ -209,8 +218,9 @@ export function StorePluginRow({ group, market, updates, selected, showEveryProj
   const { plugin } = group;
   const nameId = useId();
   const metadataId = useId();
-  // The seal already says OhMyGame's, and the person's own need no name.
+  // As in Discover: whose it is when it isn't OhMyGame's or the person's own, otherwise what it does.
   const publisher = isOfficialStorePlugin(plugin) || plugin.id.startsWith(`${PERSONAL_PUBLISHER}/`) ? undefined : pluginPublisherName(plugin.id);
+  const fact = publisher ? `${t("pluginCatalog.community")} · ${publisher}` : undefined;
   const enabled = storePluginEnabled(plugin);
   const listed = marketUpdate(plugin, market);
   const fromSource = listed ? undefined : sourceUpdate(plugin, market, updates);
@@ -232,23 +242,16 @@ export function StorePluginRow({ group, market, updates, selected, showEveryProj
         <span id={nameId} className="installed-plugin-title">
           <span className="installed-plugin-identity">
             <span className="installed-plugin-name" title={plugin.displayName}>{plugin.displayName}</span>
-            {isOfficialStorePlugin(plugin) ? <OfficialMark /> : null}
           </span>
           <PluginMarks marks={[
+            showEveryProject && enabled && "every-project",
             marketBlocks(group.versions, market).length > 0 && "blocked",
             enabled && plugin.quarantined && "stopped",
             Boolean(plugin.developmentError) && "development-error",
             !enabled && "off",
           ]} />
         </span>
-        <span id={metadataId} className="installed-plugin-meta">
-          <span className="installed-plugin-version" title={plugin.version}>{plugin.version}</span>
-          {publisher ? <>{" "}<span className="installed-plugin-publisher" title={publisher}>{publisher}</span></> : null}
-          {showEveryProject ? <>{" "}<span className="installed-plugin-scope" title={t("plugins.scopeEveryProject")}>
-            <span aria-hidden="true">{t("plugins.scopeEveryProjectShort")}</span>
-            <span className="visually-hidden">{t("plugins.scopeEveryProject")}</span>
-          </span></> : null}
-        </span>
+        <span id={metadataId} className="installed-plugin-meta"><span className="discover-row-text">{fact ?? plugin.description}</span></span>
       </span>
     </button>
     {hasUpdate ? <Button size="sm" variant="ghost" disabled={updating || updateDisabled} aria-busy={updating || undefined}
@@ -349,6 +352,7 @@ export function StorePluginDetail({ group, openOn, market, updates, onUpdate, on
   const enabled = storePluginEnabled(plugin);
   const update = marketUpdate(plugin, market);
   const fromSource = sourceUpdate(plugin, market, updates);
+  const needsApp = marketNeedsApp(plugin, market);
   const blocks = marketBlocks(versions, market);
   const local = !plugin.origin && !plugin.bundled && !plugin.preinstalled && !personal;
   const tryIt = useStorePluginTry(plugin, onTry);
@@ -415,9 +419,9 @@ export function StorePluginDetail({ group, openOn, market, updates, onUpdate, on
 
   return <div className="plugin-page">
     <PluginHead tile={<StoreTile plugin={plugin} large />} title={plugin.displayName} description={plugin.description} badges={
+      // Included with OhMyGame shows under Source, not as a mark.
       <PluginMarks official={isOfficialStorePlugin(plugin)} marks={[
         plugin.beta && "beta",
-        (plugin.bundled || plugin.preinstalled) && "included",
         plugin.origin?.type === "development" && "development",
       ]} />
     }>
@@ -509,6 +513,7 @@ export function StorePluginDetail({ group, openOn, market, updates, onUpdate, on
                 </Button> : null}
               </li>)}
             </ul> : <span className="plugins-mono">v{plugin.version}</span>}
+            {needsApp ? <span className="plugins-note plugin-version-note">{t("pluginCatalog.needsApp", { version: needsApp })}</span> : null}
           </dd>
         </dl>
         {/* Nothing is released on npm any more; OhMyGame's own update from its GitHub releases instead. */}

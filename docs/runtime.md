@@ -108,65 +108,100 @@ The home route reads the daemon's `/settings/onboarding` preference before
 opening the studio. Meanwhile the window shows the sidebar and an empty main
 area, which shimmers without text if the wait passes 400 ms. The daemon stores
 version 1 state in `onboarding.json` under its data directory: `status` is
-`pending`, `completed`, or `skipped`,
-and `step` is `welcome`, `connect`, or `media`. Existing version 1 records
-remain valid. Atomic, serialized writes retain the current step across restarts.
-The connection step offers model providers and local coding agent CLIs; discovery
-never enables a CLI automatically. Selecting an installed CLI enables it and
-starts sign-in when needed. Rechecking installation enables the explicitly
-selected CLI once available; finishing sign-in refreshes its models without
-requiring another selection. Failed sign-in can be retried in place.
-**Next** saves the selected model. CLI sign-in
-can return a browser URL or a terminal command,
-with a recheck after sign-in. Advanced CLI configuration stays in Settings → Agents.
+`pending`, `completed`, or `skipped`, and `step` is `welcome` or `connect`.
+Existing version 1 records remain valid, and saved `media` or `start` steps from
+earlier three-step versions migrate to `connect` on load. Atomic, serialized
+writes retain the current step across restarts.
 
-The agents sit in one row: OhMyGame (Pi) first, then the CLIs. Each tile
-shows its status (ready, built in, installed, signed out, or not detected),
-which screen readers hear with the name. The chosen agent's configuration
-fills the panel below the row; choosing it again keeps its model selection.
-When discovery fails, a **Rescan** tile takes the CLIs' place, or follows them
-when a later check fails. OhMyGame cannot be
-disabled, and selecting it does not disable any CLI. Sign-in, API key, and
-configuration actions use icons with accessible labels and tooltips. Connected
-providers show a check; disabled connections offer an enable icon without
-changing their credentials.
-The connection screen also selects the default conversation model. It uses
-`/models?runtimes=1`, including enabled coding agents, and retries catalogs with
-`loadingRuntimes` without hiding models already available. Native defaults use
-`nativeReasoningLevel`; provider defaults use `reasoningLevel`. **Next** saves
-the default and opens the last step. Completing setup requires an
-enabled, visible provider model or an enabled CLI model, without sending inference.
-**Skip this step** on the connection screen, shown when no model is ready, moves
-to the last step without saving a model.
+Setup has two focused screens before opening Home directly:
 
-The final `start` step asks where to begin: **Describe a game** (the new game
-dialog opens), **Blank project** (Home opens the new-project dialog), or
-**Import folder** (Home opens the folder picker; desktop only). Choosing one, or
-**Not now**, finishes setup and records `completed` when a conversation model is
-available, otherwise `skipped`. Home acts on the choice once, after the
-greeting. Image, video, 3D, and audio providers are connected in **Settings →
-Providers**; setup does not ask for them. A saved `media` step from an earlier
-version resumes at `start`.
+1. **Preferences (`welcome`)**: Offers live interface language (`简体中文` /
+   `English`), theme previews (**System**, **Light**, **Dark**) and palette
+   (**Neutral**, **Warm**, **High contrast**), with a quiet pixel pup on the
+   card rim. The previews are the ones Settings → Appearance shows
+   (`src/renderer/theme-preview.tsx`). **Continue** saves `connect` and opens
+   AI setup.
+2. **Connect AI (`connect`)**: Organizes AI connections as grouped lists.
+   Coding agent CLIs detected on the machine sit in **Detected on this device**
+   at the top, with a status line only when one is signed out, needs a check
+   or is ready; **Model providers** follows, searchable at the top of its card, with connected services, popular
+   cloud providers, local **Ollama** and **LM Studio** presets, expandable
+   **More**, and **Custom**; uninstalled CLIs stay tucked inside a collapsed
+   **Use a local coding agent** disclosure below so they remain reachable
+   (**Installation guide** and **Check again**) without cluttering first run.
 
-Settings → Providers and the setup list share one grouping. Every working
-connection, including free cloud and local services, is under **Connected
-providers**. In Settings, a plugin's providers stay under **From plugins**,
-connected or not. Unconnected providers follow as **Free cloud**, **Popular
-providers** (OpenAI, Anthropic, OpenRouter, Google, DeepSeek, Meshy, Tripo,
-filtered by capability), **Local providers**, and the collapsed **More
-providers**. Right-clicking a connection offers **Manage**, **Enabled** and,
-except for OhMyGame's free models, Codex and plugins' providers, **Delete**,
-which asks what its page's delete asks and removes it from the list.
+CLI discovery stays independent of provider loading and never enables a CLI
+automatically. Selecting an installed CLI enables it and starts sign-in when
+needed (via browser URL or terminal command, with in-place retry and recheck).
+Rechecking installation enables the explicitly selected CLI once available;
+finishing sign-in refreshes its models without requiring another selection.
+When discovery fails, an alert row offers **Rescan** while keeping model
+providers interactive. Advanced CLI configuration stays in **Settings → Agents**.
 
-Settings → Providers is ordered by what the person already has. Connected
-providers and **From plugins** come first, then **Default models**: the chat
-model (chosen in Agents; the row opens them), which also writes Canvas text,
-ideas, project names and plugins' answers, and one compact row per media use
-that has a model to pick. Uses with no supporting provider share one quiet line
-instead of their own rows. **Add a provider** follows with the search box and
-capability tabs that filter it, and a **Custom** button for a custom provider.
-With nothing connected, that catalogue is the whole page, headed **Connect a
-provider to start**.
+Connected providers show a green check; disabled connections offer **Enable**
+without reopening or replacing their credentials, and clicking a connected
+provider row switches back from a CLI to built-in model providers. Local
+**Ollama** and **LM Studio** rows pre-fill the inline custom-provider form, and
+**Custom** opens a blank inline form without stacking a modal dialog.
+
+The step scrolls as one area. Once a model is ready, the footer shows the
+**Default model** choice above **Enter studio**; it previews or switches the
+conversation model for the active source (`/models?runtimes=1`, polling catalogs
+that report `loadingRuntimes` while keeping ready models usable). Native CLI
+defaults save `nativeReasoningLevel`; provider defaults save `reasoningLevel`.
+**Enter studio** saves the chosen default, records `completed` (requiring an
+enabled, visible provider language model or an enabled coding agent model,
+without sending inference), and opens Home directly. Until a model is ready,
+the footer holds only **Skip for now**, which records `skipped` and enters
+Home so users can explore first.
+Image, video, 3D, and audio providers are connected later in **Settings →
+Providers**. Reopening setup from **Settings → About** shows a **Close** button
+that dismisses the replay without overwriting saved state.
+
+Settings → Providers and the setup list share one grouping. Settings doesn't
+say whether a provider is built in or comes from a plugin, and lists each
+provider once, in its group: **Free cloud**, **Popular providers** (OpenAI,
+Anthropic, Google, DeepSeek, Meshy, Tripo), **Model gateways** (OpenRouter,
+Vercel AI Gateway, Cloudflare AI Gateway, OpenCode Zen and Go, then plugins with
+the `gateway` category; `isGatewayProvider` in `provider-groups.ts`), **Local
+providers**, and the collapsed **More providers**. What the person has added
+(every working connection, including free cloud and local services, and every
+installed plugin's provider) comes first in its group, with its switch and
+settings, and closed More still shows it. A plugin's provider says how it
+connects (**API key**, or **No key needed**), as a built-in one does. A gateway
+outside Model gateways, in More or a filtered list, has a **Gateway** label
+before what it makes. The setup list keeps OpenRouter among the popular ones.
+Right-clicking a connection offers **Manage**, **Enabled** and, except for
+OhMyGame's free models, Codex and plugins' providers, **Delete**, which asks
+what its page's delete asks and removes it from the list.
+
+Settings → Providers also lists the coding agent CLIs, under **Agents**
+ahead of every provider group, because the model picker shows them beside
+providers and many people work through one. They appear under All, Language,
+a matching search and, when on and not signed out, Added, which counts them.
+A row has a provider's switch, the same one Agents shows, and its settings
+button opens the agent's page under Agents, where the rest is set up, since
+agents bring their own accounts. An agent that isn't installed has
+**Installation guide** instead.
+
+Settings → Providers leads with **Default models** once something is
+connected: the chat model (chosen in Agents; the row opens them), which also
+writes Canvas text, ideas, project names and plugins' answers, and one compact
+row per media use that has a model to pick. Uses with no supporting provider
+share one quiet line instead of their own rows. **All providers** follows with
+a search box, filters (**All**, **Added** with how many, then each
+capability) that turn the groups into one list, and a **Custom** button for a
+custom provider. With nothing connected, that list is the whole page, headed
+**Connect a provider to start**, without Added.
+
+Each media use can also be **Off**, globally there or per project under
+Canvas's **Default models**. Off is for the agent: its generation tools,
+`generate_canvas_media` and `inspect_media_models` refuse that kind and tell it
+to use project files, asset sources or placeholders made in code. The person's
+own canvas nodes still generate. A project's own model or Off wins over the
+global setting; choosing a model or automatic turns a kind back on. It is stored
+as `mediaGenerationOff`, a list of uses, in the provider preferences and in a
+project's settings (`isMediaGenerationOff` in `src/shared/contracts.ts`).
 
 Vendors that now come as official plugins (Meshy, Tripo, MiniMax, Seedream and
 Seedance, Doubao Speech, ElevenLabs; `src/shared/vendor-plugins.ts`) are
@@ -174,11 +209,13 @@ offered in the catalogue as that plugin: one row per plugin, with its market
 name and kinds. The app ships these plugins off; **Connect** turns the plugin
 on and opens its page in Plugins, where its settings take the key (or, if it
 was removed, where it can be installed again). Once it is on, its provider is
-listed under **From plugins** and the built-in row goes. A built-in connection
+listed as an added provider and the built-in row goes. A built-in connection
 that is already set up stays where it is until its settings move to the
 plugin, and the built-in row stays when the market can't be read or doesn't
 list the plugin. Hyper3D stays built in, since its entry
-holds OhMyGame's free daily allowance.
+holds OhMyGame's free daily allowance, so its plugin isn't offered. Every other
+model service the market lists that isn't on is offered the same way, with its
+market description; **Connect** opens its page to get it.
 
 The connection step lists language providers only. Without a search, connected and
 popular providers come first, and the rest, including local services, stay
@@ -603,9 +640,11 @@ OhMyGame's own files in the workspace are in `.ohmygame/`:
 ```text
 .ohmygame/
 ├── .gitignore        leaves local/ and build/ out of the project's repository
-├── assets.json       prompts, previews, origins and sources of assets,
-│                     and which way generated 3D models face
+├── assets.json       one record per asset under the ID the canvas uses: name,
+│                     path, prompt, preview, origin, source and 3D model facts
 ├── asset-previews/   preview images of generated assets
+├── jobs/             generation history, one file per job: every success and
+│                     the newest 80 failures; not in snapshots or archives
 ├── media/            media OhMyGame generated (generated/) or copied in from
 │                     elsewhere (imported/) for the game to use
 ├── cover.webp        uploaded cover, retained while automatic mode is enabled
@@ -781,15 +820,18 @@ project link opened without an entry page returns to Projects. The Projects URL
 preserves its type filter, search (`q`), and name sorting (`sort=name`) when
 returning or refreshing.
 
-Pages outside a project share one sidebar: Search, Home, Projects,
-Community, Plugins, **Quick access**, and the account. A link to the Library
+Pages outside a project share one sidebar: the brand with a Search icon at
+its end, Home, Projects, Community, Skills, Plugins, **Quick access**, and the
+account. Collapsed, Search heads the icons. Skills lists the
+Skills installed for every project and for each project, and those plugins
+bring ([skills.md](skills.md#the-skills-page)). A link to the Library
 page, which was removed, opens Home.
 
 ### Assets and their sources
 
 A project's **Assets** panel lists its media: what it generated, what was
 uploaded or recorded, and what was added from elsewhere. Each
-[asset source](plugins.md#asset-sources) a turned-on plugin offers gets a tab
+[asset source](plugins.md#asset-sources) of a plugin on in the project gets a tab
 beside **This project** (`src/renderer/asset-source-browser.tsx`), searched
 with the panel's search box. Nothing from a source is downloaded until the
 person adds it; then it is copied into the project's
@@ -889,14 +931,15 @@ page at `#/settings/agents/<id>`, and Back returns to the list. Appearance
 also sets the grey palette (Neutral, Warm, High contrast) and a serif chat
 font; both are stored in the renderer and applied as `data-palette` and
 `data-chat-font` on the root before the first render. The palette reaches every
-screen: the older colour variables at the top of `styles.css` point at the
-design tokens in `ui/tokens.css`. In the desktop app, Appearance also sets the
+screen: every stylesheet reads the design tokens in `ui/tokens.css`. In the desktop app, Appearance also sets the
 window's zoom. It is the same zoom as View › Zoom In and Zoom Out,
 so a zoom set either way is kept and set again at launch.
 
 Home leads with **New project**; **Recent projects** follows for people with
 projects: one row of project cards, latest first, on the same grid as
-**Start from a Template** below, so a single project sits at the row's start; with two or more, **All
+**Start from a Template** below (four across, five on a wide page, three and
+two as it narrows), with each card's type shown only when the row holds more
+than one type, so a single project sits at the row's start; with two or more, **All
 projects** sits beside the heading. **New project** shows a card per
 project type, plugin types included: the type's icon, name and line on the
 left, and its picture filling the right, cut off by the card's edges and
@@ -917,7 +960,13 @@ example revision under its data directory, so downloaded examples can be played
 or remixed offline. When the bundled catalog switches revisions, the daemon
 removes older revision caches in the background at startup. Remixed projects
 keep their own workspace copies.
-Asset presets are available in the canvas.
+**Popular in Community** ends Home, as a feed ends: two rows of Community's
+cards, the week's most played first and then the most played ever, with **Go
+to Community** beside the heading. It reads Community's list (and its cache),
+and shows nothing while offline or when there are no games. A list read in the
+last minute, on Home or Community, shows without being read again. A game
+opened here returns to Home: its back button says **Home**, and the sidebar
+keeps Home selected.
 
 ![New project dialog showing Web Game and the available project types](assets/new-project-dialog.webp)
 
@@ -933,11 +982,11 @@ once, with the prompt as its first message: the type comes from the dialog,
 the plugins from the prompt box, the name from the prompt, and the folder from
 Settings → General → Project location. With no model connected, a row in the
 box leads to Settings → Providers and sending waits. The new-project dialog (name, type and folder) opens only when
-something needs the person: a type's plugin asking for access, a chosen type
-that is no longer available, plugins that fail to load, or creating failing or
-being cancelled. The dialog waits while it is made. **Blank project** creates
-an empty project of the selected type the same way, with the default name and
-folder, and opens it; the name can change later. **Choose project** (desktop app) picks an existing folder,
+something needs the person: a chosen type that is no longer available, plugins
+that fail to load, or creating failing or being cancelled. The dialog waits
+while it is made. **Blank project** creates an empty project of the selected
+type right away, with the default name and folder, and opens it (any error
+stays in the dialog without opening a second one; the name can change later). **Choose project** (desktop app) picks an existing folder,
 opening its project if it already has one; both sit at the dialog's foot. The
 dialog offers every project type, narrowed to those the prompt's plugins
 support. The type switcher adds the enabled plugins that set up their own
@@ -956,9 +1005,10 @@ links (`#/web-game`, `#/interactive-story`, `#/godot`, `#/asset-canvas`,
 
 Projects lists every project as covers or as a list (name, type and when it
 was edited); the layout choice stays in that browser. Search, the type filter
-and sorting sit beside the title, and **New project** opens a menu: **New
+and sorting share the page's first row (the sidebar names the page), and **New project** opens a menu: **New
 project** (the new-project dialog: name, type and folder), **Import folder** (desktop app) and
-**Import project ZIP**. Cards and rows share one menu, from **…** or a
+**Import ZIP**; a folder or ZIP file dragged onto the page does the same as
+**Import folder** or **Import ZIP**. Cards and rows share one menu, from **…** or a
 right-click: open, rename, duplicate, open in folder (desktop app), export and
 delete, which asks first in a dialog.
 
@@ -1110,6 +1160,17 @@ model opens it in a dialog, where the model can be turned and played. Results
 are not repeated under the response; open a finished turn's work to see them.
 The files remain in the project's media (`.ohmygame/media/generated/`), and
 the conversation keeps their references.
+
+Project asset tiles and the media picker load previews within 160 pixels of the
+viewport. The daemon fits large still JPEG, PNG and WebP files into a 320-pixel
+WebP thumbnail. Still images already within that size are also compressed when
+their files exceed 32 KiB and a new encoding saves bytes. MP4, MOV and WebM
+tiles request a JPEG of the first frame. When the bounded decoder cannot
+provide one, the tile shows a video icon.
+Animated images and other image formats keep their original preview.
+Opening a tile reads the original file. Each gallery reuses up to 96 recent
+image previews (4 MiB total) and releases their display URLs when they leave
+view. The gallery drops its cache when it closes or changes project.
 
 In chat and project assets, a model tile shows a small cube
 until its rendered frame is ready. You can open the model at any time. On
@@ -1319,7 +1380,7 @@ background. The project ID selects a stable combination, so sorting, filtering,
 refreshing or renaming never changes the placeholder. The same renderer is used
 on Home and Projects. These placeholders are not
 saved as images or used for publishing. Both themes share the palette centralized
-in the `--project-cover-*` variables in `src/renderer/styles.css`.
+in the `--project-cover-*` variables in `src/renderer/styles/shell.css`.
 
 ![Stable default project covers](assets/project-placeholders.webp)
 
@@ -1371,7 +1432,13 @@ description, and cover in the dialog to publish and get the share link.
 Published ZIPs may be up to 100 MiB. The matching Cloud API accepts up to
 200 MiB per file, 1 GiB after extraction, and 2,000 entries. Deploy the Cloud
 limit update before releasing the client; older services still reject larger
-uploads. Deployment uploads have a ten-minute timeout per attempt.
+uploads. Deployment uploads have a ten-minute timeout per attempt. The daemon
+writes the ZIP to the profile's `cache/game-archives/` directory and computes its
+size and SHA-256 during that write. Retries read the same file. Publishing
+releases it when the request finishes. A build download releases it when the
+stream closes, including when the client disconnects. After a crash, the next
+daemon that acquires this profile's lock removes leftover game ZIPs before
+accepting requests.
 
 The dialog shows what publishes before it does
 (`GET /projects/:projectId/publish/contents`, `publishContents` in
@@ -1424,16 +1491,37 @@ publication details open, and loading the owner's games
 (`GET /community/me/games`) brings every publication up to date. The name can
 only be changed once `pageUrl` is a `/g/<name>` page. The Cloud's rules are in its `docs/publish-v1.md`.
 
+### Account name
+
+The name and picture an account shows in Community, on its games and in games
+it signs in to come from the Cloud's account profile, not from the sign-in's
+own metadata (see `docs/accounts.md` in ohmygame-cloud). The daemon forwards
+`GET /account/profile` and `PATCH /account/profile` `{ displayName }` to the
+Cloud's `/api/profile` with the token in `x-publish-access-token`; the local
+debug account keeps its name in the daemon while it runs. Settings › Account
+shows the profile and has **Change name**, which checks the name with
+`src/shared/account-names.ts`, a copy of the Cloud's rules (1–24 characters,
+nothing invisible, nothing that reads as OhMyGame, 5 changes a day). Until the
+profile loads, or with a Cloud that predates profiles, the app shows the
+GitHub or Google name, else "OhMyGame Creator"; it never shows the email
+address as a name.
+
+**Sign-in methods › Manage** opens the account site's list of sign-in methods
+(`https://account.ohmygame.ai/?open=sign-in-methods`), where GitHub or Google
+is linked to the account. The app doesn't link sign-ins itself.
+
 ### Community and creator profiles
 
 ![Creator profile with published game covers](assets/community-profile.webp)
 
-Community displays games in a responsive grid with 16:10 covers, titles, creator
+Community displays games in a grid of up to four columns, three and two as it
+narrows, with 16:10 covers, titles, creator
 links, and view and like counts visible below each cover. Search across title,
 description, and author, sorting by first listing, views, or likes, the
-first-listed time filter stay in one row above the grid (the time filter and
-search at its end, with no reset: each choice is one click back), under the page's title, and stick to the top while the list
-scrolls. Clicking or tapping a card opens the game's page, including on the
+first-listed time filter stay in one row above the grid (the time filter,
+search and, on the list, **My games** at its end, with no reset: each choice is one click back), start the page, and stick to the top while the list
+scrolls. With no games listed yet, the list offers **Publish from Projects**;
+when the filters leave none, **Clear filters** resets them and keeps the sort. Clicking or tapping a card opens the game's page, including on the
 owner's profile, where the game starts. Creator links and likes stay
 independently clickable. On
 the creator's own profile each card shows its publish date instead of their
@@ -1475,7 +1563,7 @@ them; writing one needs an account (`POST` with `accessToken` and `body`, plain
 text up to 500 characters), and signed-out viewers see a sign-in button instead.
 The commenter can delete their own comment, and the game's creator any comment on
 their game (`DELETE /community/comments/:commentId`). Reads go to the Cloud
-without an account or visitor credential. Hidden games show no comments. Local
+without an account. Hidden games show no comments. Local
 debug publishing keeps comments in memory for the daemon session. The website's
 game page shows the same comments read-only.
 
@@ -1522,7 +1610,7 @@ The Cloud play server considers GET requests for
 web Community players with the same `playUrl`. Lists, covers, assets, other HTML
 pages, HEAD requests, missing files, and explicit preloads do not add views.
 The client reads the latest metrics after the game iframe loads; it does not
-send a view mutation or create a Community visitor identity. Cloud uses a
+send a view mutation. Cloud uses a
 separate signed play cookie for a 10-minute per-browser/game cooldown, a 60-second
 IP/User-Agent fallback for new or unavailable cookies, and a generous shared IP
 quota. Repeated or excessive entries still open normally without adding counts.
@@ -1539,22 +1627,16 @@ in the Cloud Publish contract.
 
 ![Game details display cumulative opens from embedded and shared play](assets/community-view-count.png)
 
-Likes work directly on Community cards without sign-in, support undo, and are
-unique per visitor or account and work. The daemon stores a signed visitor
-credential in `community-visitor.json` under its data directory, scoped to the
-Cloud API URL and readable only by the current user on POSIX systems. It is
-never sent to game frames. Public browsing does not create it; the first anonymous
-like does. Signing in explicitly merges that visitor's likes into the account,
-deduplicates existing likes, and clears the credential after acknowledgement.
-Failed merges preserve the credential for retry without blocking public reads;
-signing out creates a new identity only on the next anonymous mutation.
-A completed like updates the card,
-sort order, and profile total together, even when an earlier refresh is still
-in flight. Clearing application data resets the visitor identity; it does not
-remove likes already stored by Cloud. This is browser/app identity, not a
-hardware device guarantee. Cloud applies shared IP and identity rate limits.
+Likes need an account, like comments: a signed-out player who presses a like
+on a card or a game opens sign-in instead. Likes support undo and are unique per
+account and work. A completed like updates the card, sort order, and profile
+total together, even when an earlier refresh is still in flight. Cloud applies
+shared network and account rate limits.
 
-![Signed-out players can like games directly from Community cards](assets/community-anonymous-like.png)
+Releases before 2026-12 liked anonymously with a visitor credential saved in
+`community-visitor.json` under the daemon's data directory. Cloud no longer
+counts those likes, and the daemon deletes the file at start; that cleanup goes
+in 2027-06.
 
 Community reads opt in to metrics with `?metrics=true`; older service responses
 without metrics show unavailable counts. Cloud access tokens are forwarded
@@ -1563,9 +1645,7 @@ same flows through temporary debug snapshots.
 
 Hosted use requires the Cloud play-count migration and matching API/client rollout.
 The old unique-viewer endpoint and schema are removed. See the Cloud contract
-for deployment and cache-purge instructions. Anonymous likes additionally need
-the anonymous-likes migration and server-side visitor secret; older Cloud
-deployments still allow public browsing but cannot accept anonymous likes.
+for deployment and cache-purge instructions.
 
 The Publish v1 contract is in the
 [`ohmygame-cloud` repository](https://github.com/WhiteTowerAI/ohmygame-cloud/blob/main/docs/publish-v1.md).

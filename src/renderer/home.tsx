@@ -1,6 +1,6 @@
 import { useReadyRuntimeGeneration } from "./runtime-connection.js";
 import { CircleHelp, Plus, RefreshCw } from "./icons.js";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { ProjectState } from "../shared/contracts.js";
 import { listPluginStarters, listProjects, waitForRuntime } from "./api.js";
 import type { ProjectPluginCommand } from "../shared/plugins.js";
@@ -11,24 +11,24 @@ import { ExampleShelf, useExamples } from "./examples.js";
 import { PROJECTS_CHANGED_EVENT, publishSidebarProjects } from "./sidebar-projects.js";
 import { PageFrame } from "./page-frame.js";
 import { ProjectCard, useProjectActions } from "./project-card.js";
-import { NEW_GAME_TYPES, NewGameCard, openNewGame } from "./new-game.js";
-import { usePluginProjectTypes } from "./project-type-choices.js";
+import { NewGameCard, openNewGame } from "./new-game.js";
+import { CORE_CREATION_TYPES, usePluginProjectTypes } from "./project-type-choices.js";
 import type { AppNavigationTarget } from "./routes.js";
 import { WindowDragRegion } from "./window-drag-region.js";
 import { useProjectShelfLayout } from "./use-project-shelf-layout.js";
 import { useProjectActivity } from "./use-project-activity.js";
 import { Button, IconButton, Tooltip } from "./ui/index.js";
 import "./home.css";
-import type { OnboardingStart } from "./onboarding.js";
 import { t } from "./i18n.js";
 
+// Community's cards and styles load with the section, not with Home.
+const HomeCommunity = lazy(() => import("./home-community.js").then((module) => ({ default: module.HomeCommunity })));
+
 interface HomeProps {
-  inert?: boolean;
-  /** Where setup's last step sent the person; Home acts on it once. */
-  start?: OnboardingStart;
-  onStartHandled?: () => void;
   onNavigate: (page: AppNavigationTarget) => void;
   onOpen: (projectId: string, view?: "design") => void;
+  /** Opens a Community game so that Back returns to Home. */
+  onOpenGame: (gameId: string) => void;
 }
 
 // Home is where projects start and continue: 新建游戏's type cards open the new
@@ -58,7 +58,7 @@ function PluginStarters() {
   }} />;
 }
 
-export function Home({ onNavigate, onOpen, inert = false, start, onStartHandled }: HomeProps) {
+export function Home({ onNavigate, onOpen, onOpenGame }: HomeProps) {
   const serviceGeneration = useReadyRuntimeGeneration();
   const [projects, setProjects] = useState<ProjectState[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
@@ -93,13 +93,6 @@ export function Home({ onNavigate, onOpen, inert = false, start, onStartHandled 
     return () => window.removeEventListener(PROJECTS_CHANGED_EVENT, refresh);
   }, []);
 
-  // Setup's last step: describe a game, start blank, or choose a folder.
-  useEffect(() => {
-    if (!start || inert) return;
-    onStartHandled?.();
-    openNewGame(start === "prompt" ? {} : { start });
-  }, [start, inert]);
-
   const firstRun = phase === "ready" && projects.length === 0;
   const visibleExamples = examples.slice(0, columns * 2);
 
@@ -115,7 +108,7 @@ export function Home({ onNavigate, onOpen, inert = false, start, onStartHandled 
   </>;
 
   return (
-    <PageFrame active="home" inert={inert} onNavigate={onNavigate}>
+    <PageFrame active="home" onNavigate={onNavigate}>
       <main className="home-page">
         <WindowDragRegion />
         <div className="home-body">
@@ -139,7 +132,7 @@ export function Home({ onNavigate, onOpen, inert = false, start, onStartHandled 
               <span className="home-section-actions">{newGameActions}</span>
             </header>}
             <div className="home-new-grid">
-              {NEW_GAME_TYPES.map((type) => <NewGameCard key={type} type={type} pluginTypes={pluginTypes} />)}
+              {CORE_CREATION_TYPES.map((type) => <NewGameCard key={type} type={type} pluginTypes={pluginTypes} />)}
               {pluginTypes.map((type) => <NewGameCard key={type.id} type={type.id} pluginTypes={pluginTypes} />)}
             </div>
             <div className="home-starts"><PluginStarters /></div>
@@ -159,10 +152,14 @@ export function Home({ onNavigate, onOpen, inert = false, start, onStartHandled 
           {visibleExamples.length > 0 ? <section className="home-section home-explore" aria-labelledby="home-examples-heading">
             <header className="home-section-head">
               <h2 id="home-examples-heading">{t("home.startFromTemplate")}</h2>
-              <Button size="sm" variant="ghost" onClick={() => onNavigate("community")}>{t("home.toCommunity")}</Button>
             </header>
             <ExampleShelf examples={visibleExamples} covers={exampleCovers} onOpenProject={onOpen} />
           </section> : null}
+
+          {/* Last, as a feed ends: what others are playing, with the way to the rest. */}
+          <Suspense fallback={null}>
+            <HomeCommunity columns={columns} onCommunity={() => onNavigate("community")} onOpenGame={onOpenGame} />
+          </Suspense>
         </div>
       </main>
       {projectActions.dialogs}
@@ -179,6 +176,9 @@ function ContinueSection({ projects, columns, activity, actionsFor, onOpen, onAl
   onOpen: (projectId: string) => void;
   onAll: () => void;
 }) {
+  const shown = projects.slice(0, columns);
+  // As on Projects: a type mark on every card says nothing when they are all one type.
+  const mixedTypes = new Set(shown.map((project) => project.type)).size > 1;
   return (
     <section className="home-section home-continue" aria-labelledby="home-continue-heading">
       <header className="home-section-head">
@@ -190,8 +190,9 @@ function ContinueSection({ projects, columns, activity, actionsFor, onOpen, onAl
       {/* One row of cards matching the template shelf, so a single project sits at the
           row's start like any shelf instead of stretching across it. */}
       <div className="home-continue-body">
-        {projects.slice(0, columns).map((project) => (
-          <ProjectCard key={project.id} project={project} agentStatus={activity.get(project.id)} onOpen={() => onOpen(project.id)} actions={actionsFor(project)} />
+        {shown.map((project) => (
+          <ProjectCard key={project.id} project={project} agentStatus={activity.get(project.id)} showType={mixedTypes}
+            onOpen={() => onOpen(project.id)} actions={actionsFor(project)} />
         ))}
       </div>
     </section>

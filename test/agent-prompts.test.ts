@@ -14,7 +14,8 @@ describe("OhMyGame system prompt", () => {
       expect(text).toContain("update_plan");
       expect(text).toContain("Do not create or change files for casual conversation");
       expect(text).toContain("do not revert changes you did not make");
-      expect(text).toContain("relevant boards/documents before canvas, design or asset work");
+      expect(text).toContain("For canvas, design or asset work, see the canvas with canvas_read");
+      expect(text).toContain("read a board or document again when its revision changed");
       expect(text).toContain("For game implementation, also read the main document if one is selected");
       expect(text).not.toContain("may be empty");
     }
@@ -57,6 +58,13 @@ describe("OhMyGame system prompt", () => {
     expect(text).toContain("use game-studio when available");
     expect(text).toContain("multiplayer_setup");
     expect(text).toContain("Applications, tools, and content");
+    // Media rules come once, then how this project's type uses a file.
+    expect(text.match(/asset_search/g)).toHaveLength(1);
+    expect(text.match(/\.ohmygame\/media\/generated\//g)).toHaveLength(1);
+    expect(text).toContain("Add a fitting one with asset_use");
+    expect(text).toContain(".ohmygame/local/references/");
+    expect(text).toContain("actual import and build pipeline, reference that copy");
+    expect(text).not.toContain("public/ for a fixed URL");
     expect(text).toContain("Web preview is enabled by the user");
     expect(text).toContain("the client/ folder of the workspace, run with pnpm");
     expect(text).toContain('a "start" script');
@@ -87,11 +95,10 @@ describe("OhMyGame system prompt", () => {
     const text = prompt({ type: "web-game" });
 
     expect(text).toContain("explicitly referenced document snapshots");
-    expect(text).toContain("canvas/AGENTS.md");
-    expect(text).toContain("read/edit/write");
-    expect(text).toContain("canvas_check");
+    expect(text).toContain("see the canvas with canvas_read and change boards with canvas_edit; don't write board files");
+    expect(text).not.toContain("canvas_check");
     expect(text).toContain("Read actual image files");
-    expect(text).toContain("Editing a prompt or reference does not request generation");
+    expect(text).toContain("editing a prompt or reference does not request generation");
   });
 
   it("describes the configured run settings and external workspaces", () => {

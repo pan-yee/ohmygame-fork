@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AssetCanvasNode } from "../src/shared/contracts.js";
 import { createAssetCanvasDocument, isAssetCanvasDocument } from "../src/shared/asset-canvas.js";
 import { MAX_TEXT_NODE_REFERENCES } from "../src/shared/asset-canvas-schema.js";
-import { connectCanvasNodes, disconnectCanvasReference, connectionRelation, removeNodesAndReferences, toAssetCanvasNode } from "../src/renderer/asset-canvas-workspace.js";
+import { connectCanvasNodes, disconnectCanvasReference, connectionRelation, removeNodesAndReferences } from "../src/renderer/asset-canvas-workspace.js";
+import { toAssetCanvasNode } from "../src/renderer/canvas-node-flow.js";
 import { createCanvasClipboard, duplicateCanvasSelection, parseCanvasClipboard } from "../src/renderer/asset-canvas-clipboard.js";
 import { canvasChainRuns } from "../src/shared/canvas-chains.js";
 import { mergeCanvasDocument } from "../src/shared/canvas-workspace.js";
@@ -10,10 +11,10 @@ import { imageModelsForProvider } from "../src/daemon/image-models.js";
 
 const position = { x: 0, y: 0 };
 const ref = (nodeId: string) => ({ type: "node" as const, nodeId });
-const source: AssetCanvasNode = { id: "brief", type: "text", position, data: { text: "A forest adventure", instruction: "" } };
-const document: AssetCanvasNode = { id: "document", type: "document", position, data: { documentId: "rules", references: [ref(source.id)] } };
-const image: AssetCanvasNode = { id: "image", type: "image", position, data: { prompt: "forest", resolution: "1K", aspectRatio: "1:1", images: [] } };
-const text: AssetCanvasNode = { id: "text", type: "text", position, data: { text: "", instruction: "Summarize", references: [ref(source.id), ref(document.id), ref(image.id)] } };
+const source = { id: "brief", type: "text" as const, position, data: { text: "A forest adventure", instruction: "" } } satisfies AssetCanvasNode;
+const document = { id: "document", type: "document" as const, position, data: { documentId: "rules", references: [ref(source.id)] } } satisfies AssetCanvasNode;
+const image = { id: "image", type: "image" as const, position, data: { prompt: "forest", params: { resolution: "1K", aspectRatio: "1:1" }, images: [] } } satisfies AssetCanvasNode;
+const text = { id: "text", type: "text" as const, position, data: { text: "", instruction: "Summarize", references: [ref(source.id), ref(document.id), ref(image.id)] } } satisfies AssetCanvasNode;
 function canvas(nodes: AssetCanvasNode[]) {
   const canvas = createAssetCanvasDocument();
   canvas.nodes = nodes;
