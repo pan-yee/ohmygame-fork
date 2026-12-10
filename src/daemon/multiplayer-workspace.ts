@@ -116,13 +116,20 @@ export async function installMultiplayerWorkspace(
  * and makes sure the game has a manifest for init() to load. A game set up for multiplayer
  * keeps its multiplayer deployment and guide.
  */
-export async function installGameSdk(project: Pick<ProjectState, "workspacePath" | "startupDirectory">, services?: LocalGameServices) {
+export function installGameSdk(project: Pick<ProjectState, "workspacePath" | "startupDirectory">, services?: LocalGameServices): Promise<{ sdkPath: string; manifestPath: string; guidePath: string }>;
+export function installGameSdk(project: Pick<ProjectState, "workspacePath" | "startupDirectory">, services: undefined, options: { gameplayOnly: true }): Promise<{ sdkPath: string }>;
+export async function installGameSdk(project: Pick<ProjectState, "workspacePath" | "startupDirectory">, services?: LocalGameServices, options?: { gameplayOnly: true }) {
   const { absolutePath: root } = await resolveStartupDirectory(project.workspacePath, project.startupDirectory ?? ".");
   let sdk: Record<string, string>;
   try {
     ({ sdk } = await multiplayerSdkResources());
   } catch {
     throw new Error("The OhMyGame SDK is missing. Run bun run build:host and restart the app.");
+  }
+  const sdkPath = path.join(root, "src", "ohmygame");
+  if (options?.gameplayOnly) {
+    await writeSdkFiles(sdkPath, sdk, Boolean(await readWorkspaceMultiplayer(project)));
+    return { sdkPath: workspaceRelative(root, sdkPath) };
   }
   const manifestPath = path.join(root, "public", "manifest.json");
   const existing = await readFile(manifestPath, "utf8").then(
@@ -134,15 +141,8 @@ export async function installGameSdk(project: Pick<ProjectState, "workspacePath"
   );
   if (!existing || typeof existing !== "object" || Array.isArray(existing))
     throw new Error("This project does not have a supported Web Game manifest.");
-  const sdkPath = path.join(root, "src", "ohmygame");
-  await mkdir(sdkPath, { recursive: true });
   const multiplayer = await readWorkspaceMultiplayer(project);
-  for (const [name, contents] of Object.entries(sdk)) {
-    if (!/^[a-z-]+\.(?:js|d\.ts)$/.test(name) || typeof contents !== "string") throw new Error("Invalid bundled SDK.");
-    // Rules tests are for multiplayer games, which have rules.
-    if (!multiplayer && name.startsWith("testing.")) continue;
-    await writeFile(path.join(sdkPath, name), contents);
-  }
+  await writeSdkFiles(sdkPath, sdk, Boolean(multiplayer));
   await mkdir(path.dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, `${JSON.stringify(withLocalServices({ version: 1, ...existing }, services), null, 2)}\n`);
   const guidePath = path.join(sdkPath, "README.md");
@@ -152,6 +152,15 @@ export async function installGameSdk(project: Pick<ProjectState, "workspacePath"
     manifestPath: workspaceRelative(root, manifestPath),
     guidePath: workspaceRelative(root, guidePath),
   };
+}
+
+async function writeSdkFiles(directory: string, sdk: Record<string, string>, multiplayer: boolean): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  for (const [name, contents] of Object.entries(sdk)) {
+    if (!/^[a-z-]+\.(?:js|d\.ts)$/.test(name) || typeof contents !== "string") throw new Error("Invalid bundled SDK.");
+    if (!multiplayer && name.startsWith("testing.")) continue;
+    await writeFile(path.join(directory, name), contents);
+  }
 }
 
 /**

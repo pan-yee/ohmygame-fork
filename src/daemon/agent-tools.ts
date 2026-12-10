@@ -272,10 +272,17 @@ export function createAgentTools(
   })] : []), ...(supportsBrowserGameServices(project) ? [defineTool({
     name: "game_sdk_setup",
     label: "Set up the OhMyGame SDK",
-    description: "In the game's startup directory, install the OhMyGame browser SDK and guide under src/ohmygame and prepare public/manifest.json for local testing. The tool starts the local game service if needed, with test sign-in by name and in-memory saves and leaderboards.",
-    parameters: Type.Object({}),
-    execute: async (_toolCallId, _input, signal) => {
+    description: "Install the OhMyGame browser SDK under src/ohmygame. By default prepare public/manifest.json and start local game services if needed. Set gameplayOnly for offline tower-defense or diorama helpers without starting services or changing the manifest.",
+    parameters: Type.Object({ gameplayOnly: Type.Optional(Type.Boolean()) }),
+    execute: async (_toolCallId, input, signal) => {
       signal?.throwIfAborted();
+      if (input.gameplayOnly) {
+        const result = await installGameSdk(project, undefined, { gameplayOnly: true });
+        return {
+          content: [{ type: "text" as const, text: `Import DioramaSandboxCoordinator, DioramaCameraRig, TowerDefenseEngine or DioramaAdventureController from ${result.sdkPath}/client.js. These gameplay helpers do not require init().` }],
+          details: { sdk: result },
+        };
+      }
       const services = await localGameServices?.();
       const result = await installGameSdk(project, services);
       const viewer = services ? ` Local saves and leaderboards are kept by OhMyGame's local service until it quits; see them at ${services.cloud.serverUrl}dev/games/${encodeURIComponent(services.cloud.gameId)}.` : "";

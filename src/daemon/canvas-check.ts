@@ -7,6 +7,7 @@ import { canvasAssetCatalog } from "./canvas-assets.js";
 import { readProjectAssets } from "./project-assets.js";
 import { resolveWorkspaceEntry } from "./workspace.js";
 import { readCanvasFile } from "./canvas-files.js";
+import { auditCanvasModel } from "./canvas-model-audit.js";
 
 export interface CanvasCheckIssue { file: string; message: string }
 export interface CanvasCheckResult { ok: boolean; issues: CanvasCheckIssue[] }
@@ -25,9 +26,17 @@ export async function checkCanvasWorkspace(workspace: string): Promise<CanvasChe
   const registry = await inspect(".ohmygame/assets.json", () => readProjectAssets(workspace));
   // Only what the boards use is checked; the project records other media too.
   const assets = new Map<string, CanvasAssetCatalogEntry | undefined>();
+  const audited = new Set<string>();
+  const auditModel = async (file: string) => {
+    if (audited.has(file)) return;
+    audited.add(file);
+    for (const message of await inspect(file, () => auditCanvasModel(workspace, file)) ?? []) issues.push({ file, message });
+  };
   const inspectAsset = async (id: string) => {
     if (!registry?.assets[id] || assets.has(id)) return;
     assets.set(id, (await inspect(`.ohmygame/assets.json /assets/${id}`, () => canvasAssetCatalog(workspace, registry, [id])))?.[0]);
+    const asset = assets.get(id);
+    if (asset) await auditModel(asset.path);
   };
   for (const document of index.documents) await inspect(`canvas/documents/${document.id}.md`, () => readCanvasDocument(workspace, document.id));
   for (const table of index.tables ?? []) await inspect(`canvas/tables/${table.id}.json`, () => readCanvasTable(workspace, table.id));
@@ -42,7 +51,13 @@ export async function checkCanvasWorkspace(workspace: string): Promise<CanvasChe
       issues.push({ file: `canvas/editor/${entry.id}.json`, message: `No longer read: set each node's position, and width/height for text, document, table and group nodes, in ${file}` });
     for (const node of detail.board.nodes) if (node.type === "document" && !documentIds.has(node.data.documentId)) issues.push({ file, message: `Node ${node.id}: unknown document ${node.data.documentId}` });
     for (const node of detail.board.nodes) if (node.type === "table" && !tableIds.has(node.data.tableId)) issues.push({ file, message: `Node ${node.id}: unknown table ${node.data.tableId}` });
-    for (const node of detail.board.nodes) if (node.type === "file") await resolveWorkspaceEntry(workspace, node.data.path).catch((cause: unknown) => issues.push({ file, message: `Node ${node.id}: file ${node.data.path}: ${cause instanceof Error ? cause.message : String(cause)}` }));
+    for (const node of detail.board.nodes) {
+      if (node.type !== "file") continue;
+      const resolved = await resolveWorkspaceEntry(workspace, node.data.path).catch((cause: unknown) => {
+        issues.push({ file, message: `Node ${node.id}: file ${node.data.path}: ${cause instanceof Error ? cause.message : String(cause)}` });
+      });
+      if (resolved) await auditModel(resolved.relativePath);
+    }
     if (registry) for (const id of canvasNodeAssetIds(detail.board.nodes)) {
       if (!registry.assets[id]) issues.push({ file, message: `Asset ${id} is not recorded in .ohmygame/assets.json` });
       else await inspectAsset(id);

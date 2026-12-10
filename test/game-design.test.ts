@@ -280,6 +280,19 @@ describe("Markdown design workspace", () => {
     expect((await folder("pack")).json()).toEqual({ path: ".ohmygame/media/files/pack-2" });
     const nested = (directory: string) => app.inject({ method: "POST", url: `${base}/files?name=skin.png&directory=${encodeURIComponent(directory)}`, headers: { "content-type": "application/octet-stream" }, payload: Buffer.from("png") });
     expect((await nested(".ohmygame/media/files/pack/textures/hero")).json()).toEqual({ path: ".ohmygame/media/files/pack/textures/hero/skin.png" });
+    const modelPath = ".ohmygame/media/files/pack/hero.gltf";
+    await writeFile(path.join(project.workspacePath, modelPath), JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "textures/hero/skin.png" }, { uri: "textures/missing.png" }, { uri: "https://example.com/skin.png" }],
+    }));
+    const updatedBoard = (await app.inject(`${base}/boards/${board.board.id}`)).json();
+    updatedBoard.board.nodes.push({ id: "model", type: "file", position: { x: 10, y: 10 }, data: { path: modelPath } });
+    updatedBoard.board.editorLayout.nodes.model = { x: 10, y: 10 };
+    expect((await app.inject({ method: "PUT", url: `${base}/boards/${board.board.id}`, payload: updatedBoard })).statusCode).toBe(200);
+    expect((await checkCanvasWorkspace(project.workspacePath)).issues).toEqual([
+      { file: modelPath, message: expect.stringContaining("textures/missing.png") },
+      { file: modelPath, message: expect.stringContaining("https://example.com/skin.png") },
+    ]);
     for (const directory of ["assets/files", ".ohmygame/media/imported", ".ohmygame/media", "src", ".ohmygame/media/files/../../../src", ".ohmygame/media/files/pack/", ".ohmygame/media/files/./pack"]) expect((await nested(directory)).statusCode, directory).toBe(400);
     expect((await folder("..")).statusCode).toBe(400);
     await rm(path.join(project.workspacePath, ".ohmygame/media/files/Hero.psd"));

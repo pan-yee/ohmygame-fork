@@ -14,6 +14,16 @@ import {
 
 export { isOhMyGameError, OhMyGameError, type OhMyGameErrorCode } from "./errors.js";
 export type { GameAuth } from "./account.js";
+export * from "./tower-defense.js";
+export * from "./diorama-sandbox.js";
+export {
+  adventureCameraDistance,
+  DioramaAdventureController,
+  type AdventureHudSnapshot,
+  type AdventureMoveMode,
+  type AdventurePosition,
+  type AdventureTrigger,
+} from "./diorama-adventure.js";
 export type { GameLeaderboard, GameStorage } from "./cloud.js";
 export {
   isCloudConfig,

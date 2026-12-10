@@ -127,6 +127,12 @@ describe("multiplayer workspace integration", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "ohmygame-game-sdk-"));
     try {
       const project = { workspacePath: directory };
+      expect(await installGameSdk(project, undefined, { gameplayOnly: true })).toEqual({ sdkPath: "src/ohmygame" });
+      expect(await readFile(path.join(directory, "src/ohmygame/client.js"), "utf8")).toContain("TowerDefenseEngine");
+      expect(await readFile(path.join(directory, "src/ohmygame/tower-defense.d.ts"), "utf8")).toContain("TowerDefenseEngine");
+      expect(await readFile(path.join(directory, "src/ohmygame/client.js"), "utf8")).toContain("DioramaSandboxCoordinator");
+      expect(await readFile(path.join(directory, "src/ohmygame/diorama-sandbox.d.ts"), "utf8")).toContain("DioramaCameraRig");
+      await expect(readFile(path.join(directory, "public/manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
       const result = await installGameSdk(project);
       expect(result).toEqual({ sdkPath: "src/ohmygame", manifestPath: "public/manifest.json", guidePath: "src/ohmygame/README.md" });
       // Rules tests are for multiplayer games.

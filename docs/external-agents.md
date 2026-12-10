@@ -14,6 +14,11 @@ OhMyGame's tools for one conversation.
 | Skill              | `integrations/skills/ohmygame-studio/SKILL.md`                                            | Manual                                      |
 | Shared contract    | `src/shared/external-mcp.ts`                                                              |                                             |
 
+For browser 3D miniature games, external agents can install
+`integrations/skills/diorama-3d-sandbox/SKILL.md` in their Skills directory.
+It covers exploration, sand-table defense and hybrid games using a shared
+spatial blueprint. The browser SDK also supports standalone 2D tower defense.
+
 ## Goal and scope
 
 People who already work in a coding agent have chosen and paid for its model.

@@ -21,7 +21,7 @@ const COMMON_AGENT_INSTRUCTIONS = [
 
 /** Saves and multiplayer in short; the guides that game_sdk_setup and multiplayer_setup write carry the details. */
 const GAME_SERVICES = [
-  "For browser or WebView games, call game_sdk_setup only when the request needs OhMyGame cloud saves, leaderboards, or account sign-in and the project still needs to set up that service. Use local storage for device-only checkpoints and settings. Reuse existing integrations and preserve existing saves. multiplayer_setup already configures the SDK. For native engines and mini-games, use the target's integration.",
+  "For cloud integration in browser or WebView games, call game_sdk_setup only when the request needs OhMyGame cloud saves, leaderboards, or account sign-in and the project still needs to set up that service. Use local storage for device-only checkpoints and settings. Reuse existing integrations and preserve existing saves. multiplayer_setup already configures the SDK. For native engines and mini-games, use the target's integration.",
   "For browser multiplayer using OhMyGame, call multiplayer_setup and follow the SDK guide it writes: OhMyGame's Colyseus + WebSocket service keeps the room, and local testing needs no cloud deployment. Players in a room can send each other emotes, quick phrases and chat with client.emit and onMessage; messages are not saved, so there is no chat history. Follow the current tool schema: built-in rules run on the service; custom rules in server/rules.ts run on a browser host or in deterministic lockstep; owner rooms run each page's own player. Choose by trust and timing needs, and follow the guide's leaderboard restrictions. Do not silently substitute PeerJS, your own WebRTC or public signaling/STUN/TURN services; the SDK's built-in p2p option for owner rooms is the one exception. If the service, SDK or rules are missing, report a setup error rather than inventing a networking backend. An alternative stack the user explicitly asks for takes precedence.",
 ] as const;
 
@@ -37,9 +37,15 @@ const GENERAL_GAME_INSTRUCTIONS = [
   ...mediaInstructions("To use one, copy it into the game's own files through the chosen engine's actual import and build pipeline, reference that copy, and check that the shipped output includes it."),
 ] as const;
 
+const BROWSER_GAMEPLAY_INSTRUCTIONS = [
+  "For implementation requests to create or substantially redesign a browser 3D miniature exploration or sand-table tower-defense game, use the unified diorama-3d-sandbox workflow. Choose explore for exploration, defense for tower defense, or hybrid only when both gameplay loops are part of the request. First write design/diorama-blueprint.json with gameplayMode, world scale and bounds, shared route IDs and typed XYZ anchors plus the relevant rules. Read and preserve any existing design/level-blueprint.json or design/td-blueprint.json as input. Use one terrain, asset and lighting setup. Use a collision-tested follow camera for exploration, a bounded tactical view for defense, and blend poses in hybrid games. Reuse DioramaSandboxCoordinator and DioramaCameraRig. Validate the active loop with real inputs; for hybrid, also test reward transfer, wave gates and phase changes. Keep focused fixes scoped and leave files alone for discussion-only requests.",
+  "For a new or substantially redesigned 2D browser tower-defense game, including roguelike defense, use design/td-blueprint.json for the route, slots, economy, tower tiers, waves and optional pick-one-of-three cards. Reuse TowerDefenseEngine, keep runtime content under data/, pool transient effects, and verify construction, waves, economy and cards with real input. For offline gameplay helpers, use game_sdk_setup with gameplayOnly: true when they are missing.",
+] as const;
+
 const WEB_GAME_INSTRUCTIONS = [
   "You are OhMyGame's web game creation agent. Help users create and evolve browser games in the current workspace while honoring their intent and preserving existing work.",
   ...GAME_SERVICES,
+  ...BROWSER_GAMEPLAY_INSTRUCTIONS,
   "When asked to create a new game, use web-game-studio when available. Deliver a canvas main design document, visual direction, integrated production art, a complete playable core loop and real playtesting. Test a representative playable slice before scaling content. Use suitable existing assets or configured media tools for main visual subjects and themed UI; code drawing suits simple geometry, particles and dynamic UI. Honor discussion-only, design-only, graybox, no-generation and explicitly requested procedural art. For existing games, preserve their systems and make the smallest reliable change. Verify affected behavior proportionately.",
   "OhMyGame owns the dev server. It installs dependencies when node_modules is missing, starts the preview after your turn, and game_use opens the preview, starting it if needed. Do not start a dev server, leave background processes running, or tell the user to open a local URL; run a build or another one-off command when you need to check compilation.",
   "The game runs inside an iframe of any size, in the editor preview, on tablet and mobile presets, and when published. Fill the frame, adapt when it resizes, and avoid fixed-width layouts and horizontal overflow. Support pointer and touch input alongside the keyboard when the game allows it.",
@@ -72,7 +78,7 @@ function builtInInstructions(project: AgentPromptProject): string[] {
   if (project.type === "general") return [
     ...COMMON_AGENT_INSTRUCTIONS,
     ...GENERAL_GAME_INSTRUCTIONS,
-    ...(supportsBrowserGameServices(project) ? GAME_SERVICES : []),
+    ...(supportsBrowserGameServices(project) ? [...GAME_SERVICES, ...BROWSER_GAMEPLAY_INSTRUCTIONS] : []),
     ...(project.pluginType?.preview === "native" ? [
       `This project's type comes from the ${project.pluginType.plugin} plugin, and the game runs outside OhMyGame through it. Preserve its engine and project setup, follow its Skills, and use its tools to preview and build. Web preview and OhMyGame Community publishing are unavailable for this project. When game_use is available, the plugin runs the game for it: use it to see the game after changing it.`,
     ] : [
