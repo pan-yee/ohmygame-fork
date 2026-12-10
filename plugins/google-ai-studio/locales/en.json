@@ -1,10 +1,11 @@
 {
   "plugin.name": "Google AI Studio (Gemini All-in-One)",
-  "plugin.description": "Connect Google AI Studio with one API key for Gemini 4 chat, Nano Banana 2.1 images, Gemini Omni 1.2 Flash video, Gemini 3.8 TTS, and Lyria 3.5 music.",
-  "plugin.longDescription": "Non-intrusive all-in-one Google AI Studio provider plugin for OhMyGame. Uses a single Google AI Studio API key (generativelanguage.googleapis.com) across Gemini 4 chat models, Nano Banana 2.1 / 2 / Pro image generation, Gemini Omni 1.2 Flash video generation (with reference images and first/last frame interpolation), Gemini 3.8 Flash TTS speech synthesis, and Lyria 3.5 music generation.",
+  "plugin.description": "Connect Google AI Studio with one API key for Gemini 4 chat, Nano Banana 3 images, Gemini Omni 1.2 Flash video, Gemini 3.8 TTS, and Lyria 3.5 music.",
+  "plugin.longDescription": "Non-intrusive all-in-one Google AI Studio provider plugin for OhMyGame. Uses a single Google AI Studio API key (generativelanguage.googleapis.com) across Gemini 4 chat models, Nano Banana 3 / 2.1 / 2 / Pro image generation, Gemini Omni 1.2 Flash video generation (with reference images and first/last frame interpolation), Gemini 3.8 Flash TTS speech synthesis, and Lyria 3.5 music generation.",
   "provider.title": "Google AI Studio",
   "config.apiKey.title": "Google AI Studio API Key",
   "config.apiKey.description": "Create an API key at https://aistudio.google.com/apikey. Sent via x-goog-api-key directly by OhMyGame.",
+  "model.nanoBanana3": "Next-gen flagship Gemini Nano Banana 3 image generation & editing up to 4K with native transparency and up to 14 reference images.",
   "model.nanoBanana21": "Flagship high-efficiency Gemini image generation & editing up to 4K with up to 14 reference images.",
   "model.nanoBanana2": "Fast Gemini 3.1 Flash image generation from 512px to 4K with up to 14 reference images.",
   "model.nanoBanana2Lite": "Fastest, lowest-cost Gemini image model for high-volume generation.",

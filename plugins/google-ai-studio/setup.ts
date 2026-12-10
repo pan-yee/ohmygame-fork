@@ -75,8 +75,11 @@ try {
     if (providerSettings.defaultVideoModel()?.provider === PROVIDER_ID) {
       await providerSettings.setDefaultMediaModel("video", undefined);
     }
-    if (providerSettings.defaultMediaModel("audio")?.provider === PROVIDER_ID) {
-      await providerSettings.setDefaultMediaModel("audio", undefined);
+    if (providerSettings.defaultMediaModel("speech")?.provider === PROVIDER_ID) {
+      await providerSettings.setDefaultMediaModel("speech", undefined);
+    }
+    if (providerSettings.defaultMediaModel("music")?.provider === PROVIDER_ID) {
+      await providerSettings.setDefaultMediaModel("music", undefined);
     }
     console.log(`Uninstalled ${PLUGIN_ID} from ${dataDir}.`);
   } else {
@@ -90,11 +93,11 @@ try {
       await pluginServices.configure(entry.id, { apiKey });
     }
 
-    // Prioritize Google AI Studio for image, video, and audio by default.
+    // Prioritize Google AI Studio for image (Nano Banana 3), video, speech, and music by default.
     if (!keepExistingDefaults || !providerSettings.defaultImageModel()) {
       await providerSettings.setDefaultMediaModel("image", {
         provider: PROVIDER_ID,
-        id: "gemini-nano-banana-2.1",
+        id: "gemini-nano-banana-3",
       });
     }
     if (!keepExistingDefaults || !providerSettings.defaultVideoModel()) {
@@ -103,10 +106,16 @@ try {
         id: "gemini-omni-1.2-flash",
       });
     }
-    if (!keepExistingDefaults || !providerSettings.defaultMediaModel("audio")) {
-      await providerSettings.setDefaultMediaModel("audio", {
+    if (!keepExistingDefaults || !providerSettings.defaultMediaModel("speech")) {
+      await providerSettings.setDefaultMediaModel("speech", {
         provider: PROVIDER_ID,
         id: "gemini-3.8-flash-tts",
+      });
+    }
+    if (!keepExistingDefaults || !providerSettings.defaultMediaModel("music")) {
+      await providerSettings.setDefaultMediaModel("music", {
+        provider: PROVIDER_ID,
+        id: "lyria-3.5",
       });
     }
 
@@ -120,7 +129,8 @@ try {
           defaults: {
             image: providerSettings.defaultImageModel() ?? null,
             video: providerSettings.defaultVideoModel() ?? null,
-            audio: providerSettings.defaultMediaModel("audio") ?? null,
+            speech: providerSettings.defaultMediaModel("speech") ?? null,
+            music: providerSettings.defaultMediaModel("music") ?? null,
           },
         },
         null,

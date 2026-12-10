@@ -1,10 +1,11 @@
 {
   "plugin.name": "Google AI Studio（Gemini 全模态接口）",
-  "plugin.description": "使用单个 Google AI Studio API Key 无侵入接入 Gemini 4 对话、Nano Banana 2.1 生图、Gemini Omni 1.2 Flash 视频、Gemini 3.8 TTS 语音与 Lyria 3.5 音乐。",
-  "plugin.longDescription": "面向 OhMyGame 的零侵入 Google AI Studio 全模态插件。仅需填写一个 Google AI Studio API Key（直连 generativelanguage.googleapis.com），即可统一使用 Gemini 4 对话模型、Nano Banana 2.1 / 2 / Pro 生图、Gemini Omni 1.2 Flash 视频生成（支持参考图与首尾帧插值）、Gemini 3.8 Flash TTS 语音合成与 Lyria 3.5 音乐生成。",
+  "plugin.description": "使用单个 Google AI Studio API Key 无侵入接入 Gemini 4 对话、Nano Banana 3 生图、Gemini Omni 1.2 Flash 视频、Gemini 3.8 TTS 语音与 Lyria 3.5 音乐。",
+  "plugin.longDescription": "面向 OhMyGame 的零侵入 Google AI Studio 全模态插件。仅需填写一个 Google AI Studio API Key（直连 generativelanguage.googleapis.com），即可统一使用 Gemini 4 对话模型、Nano Banana 3 / 2.1 / 2 / Pro 生图、Gemini Omni 1.2 Flash 视频生成（支持参考图与首尾帧插值）、Gemini 3.8 Flash TTS 语音合成与 Lyria 3.5 音乐生成。",
   "provider.title": "Google AI Studio",
   "config.apiKey.title": "Google AI Studio API Key",
   "config.apiKey.description": "可在 https://aistudio.google.com/apikey 获取，由 OhMyGame 宿主通过 x-goog-api-key 请求头安全注入。",
+  "model.nanoBanana3": "新一代旗舰 Gemini Nano Banana 3 图像生成与编辑模型，支持 1K/2K/4K、原生透明背景与最多 14 张参考图。",
   "model.nanoBanana21": "主力高画质 Gemini 图像生成与编辑模型，支持 1K/2K/4K 与最多 14 张参考图。",
   "model.nanoBanana2": "高速 Gemini 3.1 Flash 生图模型，支持 512px 至 4K 与最多 14 张参考图。",
   "model.nanoBanana2Lite": "极致速度与性价比的轻量级 Gemini 生图模型。",

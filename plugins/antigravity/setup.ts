@@ -210,7 +210,7 @@ try {
       ...(agyBinary ? { binaryPath: agyBinary } : {}),
     });
     await runtimeSettings.setDefaultModel({ model: { ...DEFAULT_GEMINI_MODEL } });
-    // Keep Google AI Studio as image default if already configured; otherwise default to Antigravity Nano Banana 2.
+    // Keep Google AI Studio (e.g. Nano Banana 3) as image default if already configured; otherwise fall back to Antigravity Image.
     if (!providerSettings.defaultImageModel()) {
       await providerSettings.setDefaultMediaModel("image", { ...DEFAULT_IMAGE_MODEL });
     }

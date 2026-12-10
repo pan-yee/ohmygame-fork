@@ -126,10 +126,14 @@ export default {
         : prompt;
 
       const imageSize = normalizeImageSize(input.resolution);
+      const supportsNativeTransparent = input.model === "gemini-nano-banana-3";
       const responseFormat = {
         type: "image",
         ...(input.aspectRatio ? { aspect_ratio: input.aspectRatio } : {}),
         ...(imageSize ? { image_size: imageSize } : {}),
+        ...(input.transparentBackground && supportsNativeTransparent
+          ? { background: "transparent", mime_type: "image/png" }
+          : {}),
       };
 
       const response = await host.fetch(INTERACTIONS_URL, {
