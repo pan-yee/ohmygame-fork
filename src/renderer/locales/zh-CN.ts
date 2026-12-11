@@ -972,6 +972,13 @@ const zhCN: typeof en = {
     },
   },
   newGame: {
+    route: {
+      genre: "玩法类型", rendering: "游戏维度", engine: "引擎",
+      towerDefense: "塔防", miniatureWorld: "微缩世界",
+      cardPuzzle: "卡牌与消除", actionRoguelike: "动作肉鸽",
+      isometricStrategy: "2.5D 策略",
+      idea: "描述你的游戏，也可以直接用当前配置开始…",
+    },
     unavailableType: "这个项目类型已不可用，请选择其他类型。",
     types: "项目类型",
     connectModel: "先连接一个模型，就能开始做游戏。",

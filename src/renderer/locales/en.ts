@@ -986,6 +986,13 @@ const en = {
     },
   },
   newGame: {
+    route: {
+      genre: "Game genre", rendering: "Rendering", engine: "Engine",
+      towerDefense: "Tower defense", miniatureWorld: "Miniature world",
+      cardPuzzle: "Cards and puzzles", actionRoguelike: "Action roguelike",
+      isometricStrategy: "Isometric strategy",
+      idea: "Describe your game, or start with the selected settings…",
+    },
     unavailableType: "This project type is no longer available. Choose another type.",
     types: "Project type",
     connectModel: "Connect a model first to start making games.",

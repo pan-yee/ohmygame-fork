@@ -1,42 +1,19 @@
 {
   "$schema": "https://www.ohmygame.ai/schema/plugin-2.json",
   "id": "pan-yee/game-route-starters",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": { "ohmygame-api": "^2.38.0" },
   "displayName": "%plugin.name%",
   "description": "%plugin.description%",
   "categories": ["templates"],
   "contributes": {
-    "commands": [
+    "projectTypes": [
       {
-        "id": "tower-defense",
-        "title": "%starter.towerDefense%",
-        "slots": [{ "slot": "home.starters" }],
-        "run": { "prompt": "Create a playable first level from these settings. Treat the final values below as the user's choices.\n\nGenre: Tower defense\nRendering: 2D\nEngine: Phaser\nTarget: Browser, desktop and touch\nGame idea: Build towers along a path and survive incoming waves.\n\nUse the installed Game Route Starter skill. Keep route, slots, economy and waves data-driven. Playtest placement, combat and the end of the wave before presenting the first level." }
-      },
-      {
-        "id": "miniature-world",
-        "title": "%starter.miniatureWorld%",
-        "slots": [{ "slot": "home.starters" }],
-        "run": { "prompt": "Create a playable first level from these settings. Treat the final values below as the user's choices.\n\nGenre: Miniature world exploration\nRendering: 3D\nEngine: Three.js\nTarget: Browser\nGame idea: Explore a small terrain with oversized landmarks and one clear objective.\n\nUse the installed Game Route Starter skill. Verify camera collision, readable routes and close-up asset quality. Add combat or tower defense only if requested." }
-      },
-      {
-        "id": "card-puzzle",
-        "title": "%starter.cardPuzzle%",
-        "slots": [{ "slot": "home.starters" }],
-        "run": { "prompt": "Create a playable first level from these settings. Treat the final values below as the user's choices.\n\nGenre: Card or puzzle game\nRendering: 2D\nEngine: Phaser\nTarget: Browser, desktop and touch\nGame idea: Define a small board or deck and one complete win or loss loop.\n\nUse the installed Game Route Starter skill. Verify legal moves, feedback, outcomes and restart." }
-      },
-      {
-        "id": "action-roguelike",
-        "title": "%starter.actionRoguelike%",
-        "slots": [{ "slot": "home.starters" }],
-        "run": { "prompt": "Create a playable first level from these settings. Treat the final values below as the user's choices.\n\nGenre: Action roguelike\nRendering: 2D\nEngine: Phaser\nTarget: Browser\nGame idea: Survive a short encounter with one attack and one upgrade choice.\n\nUse the installed Game Route Starter skill. Verify movement, hits, health, upgrade and restart with real input." }
-      },
-      {
-        "id": "isometric-strategy",
-        "title": "%starter.isometricStrategy%",
-        "slots": [{ "slot": "home.starters" }],
-        "run": { "prompt": "Create a playable first level from these settings. Treat the final values below as the user's choices.\n\nGenre: Isometric strategy\nRendering: 2.5D\nEngine: Three.js\nTarget: Browser\nGame idea: Place buildings on a small grid and complete one resource or defense objective.\n\nUse the installed Game Route Starter skill. Verify grid picking, building footprints, occlusion and the objective at different view sizes." }
+        "id": "route",
+        "title": "%plugin.name%",
+        "description": "%plugin.description%",
+        "preview": "web",
+        "playtest": "web"
       }
     ],
     "skills": "./skills/"

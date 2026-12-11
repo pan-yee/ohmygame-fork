@@ -55,10 +55,11 @@ function presetIdea(type: string, current: string): string {
  * Home's prompt box. Sending hands the prompt to the new-project dialog as the
  * first message; the project is created there, and the dialog clears the draft.
  */
-export function ProjectPromptCreator({ draftKey, placeholder, disabled: creating = false, type, typePending = false, autoFocus = false, onConnectModel, onSubmit }: {
+export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, disabled: creating = false, type, typePending = false, autoFocus = false, onConnectModel, onSubmit }: {
   /** Each start page keeps its own unsent prompt while the user visits projects. */
   draftKey: string;
   placeholder: string;
+  fallbackPrompt?: string;
   disabled?: boolean;
   type: string;
   typePending?: boolean;
@@ -182,8 +183,8 @@ export function ProjectPromptCreator({ draftKey, placeholder, disabled: creating
       togglePlanning();
       return;
     }
-    if ((!prompt.trim() && attachments.length === 0) || creating || typePending || needsModel) return;
-    const submittedPrompt = prompt.trim();
+    const submittedPrompt = prompt.trim() || fallbackPrompt || "";
+    if ((!submittedPrompt && attachments.length === 0) || creating || typePending || needsModel) return;
     const turnOn = pluginsToTurnOn(submittedPrompt);
     const submittedDraft = draft;
     onSubmit({
@@ -307,7 +308,7 @@ export function ProjectPromptCreator({ draftKey, placeholder, disabled: creating
             <button
               className="icon-button send-button"
               type="submit"
-              disabled={(!prompt.trim() && attachments.length === 0) || creating || typePending || needsModel}
+              disabled={(!prompt.trim() && !fallbackPrompt && attachments.length === 0) || creating || typePending || needsModel}
               title={t("creator.create")}
               aria-label={t("creator.create")}
             >

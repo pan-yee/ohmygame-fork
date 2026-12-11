@@ -64,13 +64,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(projectType = "web-game") {
+async function render(projectType = "web-game", fallbackPrompt?: string) {
   await act(async () =>
     root.render(
       <ProjectPromptCreator
         type={projectType}
         draftKey={draftKey}
         placeholder="Describe the game"
+        fallbackPrompt={fallbackPrompt}
         onSubmit={onSubmit}
       />,
     ),
@@ -104,6 +105,18 @@ async function mention(text: string, name: string) {
 }
 
 describe("Home prompt box", () => {
+  it("can submit a starter without a typed idea and prefers the person's text", async () => {
+    models = [{ provider: "openai", providerName: "OpenAI", id: "test", name: "Test", reasoningLevels: [] }];
+    await render("web-game", "Create a small playable first level.");
+    await send();
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ prompt: "Create a small playable first level." });
+    await type("Use a coastal map.");
+    await send();
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ prompt: "Use a coastal map." });
+    models = [];
+    await act(async () => notifyAgentModelsChanged());
+  });
+
   it("offers the type's ideas, and only the plugins that suit it", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     await render();

@@ -187,6 +187,13 @@
   margin-bottom: var(--space-3);
 }
 
+.new-game-route-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
 .new-game-type {
   display: inline-flex;
   align-items: center;

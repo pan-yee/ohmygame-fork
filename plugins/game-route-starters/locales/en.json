@@ -1,9 +1,4 @@
 {
   "plugin.name": "Game route starters",
-  "plugin.description": "Editable game genre, rendering and engine presets on Home.",
-  "starter.towerDefense": "Tower defense",
-  "starter.miniatureWorld": "Miniature world",
-  "starter.cardPuzzle": "Cards and puzzles",
-  "starter.actionRoguelike": "Action roguelike",
-  "starter.isometricStrategy": "Isometric strategy"
+  "plugin.description": "Choose a genre, rendering style and engine for your game."
 }

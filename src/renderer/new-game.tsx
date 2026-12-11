@@ -29,10 +29,21 @@ import { createProject, readProjectTypeCover, type AvailableProjectType } from "
 import { createdProjectView, settingsHash } from "./routes.js";
 import { PLUGIN_TYPE_IMAGE, TYPE_IMAGES } from "./project-type-images.js";
 import { PluginGlyph } from "./plugin-icons.js";
-import { Button, Dialog } from "./ui/index.js";
+import { Button, Dialog, Field, Select } from "./ui/index.js";
 import { leave, saveBeforeLeaving } from "./app-navigation.js";
 import { t } from "./i18n.js";
 import "./new-game.css";
+
+const GAME_ROUTE_TYPE = "pan-yee/game-route-starters:route";
+const GAME_ROUTE_PRESETS = {
+  towerDefense: { genre: "Tower defense", rendering: "2D", engine: "Phaser" },
+  miniatureWorld: { genre: "Miniature world exploration", rendering: "3D", engine: "Three.js" },
+  cardPuzzle: { genre: "Cards and puzzles", rendering: "2D", engine: "Phaser" },
+  actionRoguelike: { genre: "Action roguelike", rendering: "2D", engine: "Phaser" },
+  isometricStrategy: { genre: "Isometric strategy", rendering: "2.5D", engine: "Three.js" },
+} as const;
+type GameRoutePreset = keyof typeof GAME_ROUTE_PRESETS;
+const GAME_ROUTE_ENGINES = ["Phaser", "PixiJS", "Three.js", "React Three Fiber", "Babylon.js", "HTML5 Canvas"];
 
 // Every way to start a game opens one dialog: Home's type cards, its
 // 直接描述, ⌘N, the command menu and the project rail's +. The dialog keeps
@@ -259,6 +270,10 @@ function NewGameDialog({
   onImport: () => void;
 }) {
   const { types, failed, retry } = usePluginProjectTypes();
+  const [genre, setGenre] = useState<GameRoutePreset>("towerDefense");
+  const [rendering, setRendering] = useState<string>(GAME_ROUTE_PRESETS.towerDefense.rendering);
+  const [engine, setEngine] = useState<string>(GAME_ROUTE_PRESETS.towerDefense.engine);
+  const gameRoute = type === GAME_ROUTE_TYPE;
   const pluginTypes = types ?? [];
   const needsType =
     !isAppProjectType(type) &&
@@ -322,18 +337,54 @@ function NewGameDialog({
           ),
         )}
       </div>
+      {gameRoute ? (
+        <div className="new-game-route-fields">
+          <Field label={t("newGame.route.genre")}>
+            {({ id }) => <Select<GameRoutePreset> id={id} label={t("newGame.route.genre")} value={genre}
+              disabled={sending} options={(Object.keys(GAME_ROUTE_PRESETS) as GameRoutePreset[]).map((value) => ({
+                value, label: t(`newGame.route.${value}`),
+              }))} onChange={(value) => {
+                setGenre(value);
+                setRendering(GAME_ROUTE_PRESETS[value].rendering);
+                setEngine(GAME_ROUTE_PRESETS[value].engine);
+              }} />}
+          </Field>
+          <Field label={t("newGame.route.rendering")}>
+            {({ id }) => <Select<string> id={id} label={t("newGame.route.rendering")} value={rendering}
+              disabled={sending} options={["2D", "2.5D", "3D"].map((value) => ({ value, label: value }))}
+              onChange={setRendering} />}
+          </Field>
+          <Field label={t("newGame.route.engine")}>
+            {({ id }) => <Select<string> id={id} label={t("newGame.route.engine")} value={engine}
+              disabled={sending} options={GAME_ROUTE_ENGINES.map((value) => ({ value, label: value }))}
+              onChange={setEngine} />}
+          </Field>
+        </div>
+      ) : null}
       <ProjectPromptCreator
-        draftKey="home"
+        key={gameRoute ? "game-route" : "home"}
+        draftKey={gameRoute ? "game-route" : "home"}
         typePending={needsType}
         type={type}
         autoFocus
-        placeholder={typePlaceholder(type)}
+        placeholder={gameRoute ? t("newGame.route.idea") : typePlaceholder(type)}
+        fallbackPrompt={gameRoute ? "Create a small playable first level." : undefined}
         disabled={sending}
         onConnectModel={() => {
           onClose();
           window.location.hash = settingsHash("providers");
         }}
-        onSubmit={onSubmit}
+        onSubmit={(message, clearDraft) => onSubmit(gameRoute ? {
+          ...message,
+          prompt: [
+            "Use the Game Route Starter skill and follow the project choices below.",
+            `Genre: ${GAME_ROUTE_PRESETS[genre].genre}`,
+            `Rendering: ${rendering}`,
+            `Engine: ${engine}`,
+            "",
+            message.prompt,
+          ].join("\n"),
+        } : message, clearDraft)}
       />
       {needsType && types ? (
         <p className="home-notice" role="alert">
