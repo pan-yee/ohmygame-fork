@@ -1,0 +1,9 @@
+{
+  "plugin.name": "游戏制作路线",
+  "plugin.description": "在首页提供可编辑的玩法、渲染路线与引擎预设。",
+  "starter.towerDefense": "塔防",
+  "starter.miniatureWorld": "微缩世界",
+  "starter.cardPuzzle": "卡牌与消除",
+  "starter.actionRoguelike": "动作肉鸽",
+  "starter.isometricStrategy": "2.5D 策略"
+}
