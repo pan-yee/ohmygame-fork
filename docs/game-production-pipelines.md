@@ -1,0 +1,137 @@
+# Game production pipelines
+
+Choose the rendering model from the interaction and art direction. Keep
+the existing engine for an established game. Build one representative
+playable slice before producing the remaining assets or levels.
+
+| Pipeline | Authoring and simulation | Acceptance checks |
+| --- | --- | --- |
+| 2D | Set a reference resolution, aspect policy, sprite pivots and render layers. Use integer scaling for pixel art where practical. Keep hitboxes, simulation timing and UI independent of sprite presentation. | Test desktop and narrow touch layouts, pointer-to-world mapping, layer order, input feedback and readable HUD. |
+| 2.5D | Choose projected 2D or sprites in 3D. Define an authoritative ground plane, camera projection, inverse picking, footprint and elevation rules. Attach sprite pivots to feet and set explicit rules for depth ties and large occluders. | Test inverse picking at different zooms and viewport sizes, sprites crossing at equal depth, ramps and bridges, partially occluded targets and separate touch selection. |
+| 3D | Establish world units, pivots and model footprints. Sign off one terrain, light and camera slice with production-intent assets. Budget complete model downloads, texture memory, animation and draw calls. Instance compatible repeated props. | Verify close-ups, camera near plane and collision during transitions, asset loads in packaged previews, and draw calls and frame-time percentiles on target hardware. |
+
+Keep progression, encounters and economy in data. Separate the simulation
+from rendering and use timed state assertions for deterministic regressions.
+Apply the latest project engine and look-development requirements when
+verifying a production game.
+
+## Regression checks in OhMyGame
+
+- Vitest covers the tower firing rate, hybrid phases, and canvas asset
+  budget, including duplicate and external model references.
+- After `bun run build:host` and `bun run build:renderer`, run
+  `node scripts/test-web-game-runtime.mjs --gameplay-only`. It checks 2D
+  keyboard event handling and a 3D WebGL hybrid fixture with browser click
+  input, a fixed obstacle, instancing, and frame-content assertions. Set
+  `OHMYGAME_GAMEPLAY_REPORT` to a directory to save follow and tactical
+  screenshots plus metrics JSON. The platform build workflow archives them.
+- The fixture reports draw calls, triangles and p95 frame interval for
+  troubleshooting. It uses a compact viewport and test geometry, so record
+  separate target-device and production-art measurements for release.
+  A 2.5D game also needs its own picking and occlusion fixtures.
+
+## Blender hero asset reference
+
+The editable waystone is generated from `test/fixtures/diorama-hero.json`.
+The generator preserves the separate source parts and bevel modifiers and
+bakes Cycles AO on the export geometry. The installed Blender plugin exports
+the GLB; the gate checks bounds, triangle and byte budgets, PBR settings,
+and grayscale range in every primitive's `COLOR_0`. The GLB keeps the base
+tint as a material factor so the runtime can toggle AO for comparison.
+The editable bake retains its full range; the exported strength is recorded
+in the report to make close-up art review reproducible.
+
+Set `BLENDER_EXECUTABLE` to the Blender 4.5 binary. Prepare preinstalled
+plugins and build the host and renderer, then run:
+
+```sh
+node scripts/check-diorama-hero.mjs --preview
+```
+
+The default output directory is `.runtime/diorama-hero`. It holds the
+editable source, verified GLB, asset report, paired AO close-ups and a
+pixel-difference report. Without `--preview`, the command runs the
+Blender-to-GLB gate alone. The default CI gameplay fixture requires no
+Blender installation; run the asset gate on a machine equipped with it.
+
+## Production scene approval
+
+Use one playable scene and one set of approved reference views before
+scaling asset or level production. Review in this order:
+
+1. Lock art direction, composition, scale and target hardware. Record
+   reference views and readability goals in the asset briefs.
+2. Approve graybox silhouettes, gameplay distances, player scale, camera
+   behavior and encounter readability in the game.
+3. Create and review production geometry, UVs and texel density, baked maps,
+   PBR materials, LODs and collision. For animated actors, add deformation,
+   locomotion and action checks.
+4. Dress the scene and tune terrain transitions, lighting, VFX and grade
+   from both gameplay and close-up views. Compare captures after each pass.
+5. Check packaged builds, target-device frame-time and memory budgets, and
+   asset loading and teardown. Keep the approved captures and measurements.
+
+The sample automates a geometry, AO, export and renderer round trip. A
+production art review still needs to approve the actual scene and assets.
+
+### First-level approval gate
+
+For production 2D, 2.5D and 3D games, finish and review the first playable level before
+creating later levels, variants or bulk asset batches. Open defects stay in
+the review; a new material change to the approved baseline needs another
+review. Automated checks prepare the evidence. Only the person reviewing
+the level can approve expansion.
+
+Save `design/first-level-review.json` in the game workspace. Use the
+revision of the packaged build or an immutable build ID:
+
+```json
+{
+  "schemaVersion": 1,
+  "sliceId": "level-01",
+  "pipeline": "3d",
+  "buildId": "replace-with-build-id",
+  "target": { "engine": "example-engine", "renderer": "example-renderer", "device": "example-device" },
+  "checks": {
+    "artDirection": "pending", "graybox": "pending", "assets": "pending",
+    "lookDevelopment": "pending", "gameplay": "pending", "performance": "pending",
+    "packagedBuild": "pending"
+  },
+  "blockers": [],
+  "evidence": {
+    "overview": "review/overview.png", "closeup": "review/closeup.png",
+    "gameplay": "review/gameplay.mp4", "assetReport": "review/assets.json",
+    "performanceReport": "review/performance.json", "playtestReport": "review/playtest.md"
+  }
+}
+```
+
+Set `pipeline` to `2d`, `2.5d` or `3d`. Add the matching check and
+evidence keys to the example:
+
+| Pipeline | Additional check keys | Additional evidence keys |
+| --- | --- | --- |
+| `2d` | `spriteReadability`, `inputAndScaling`, `audioAndFeedback` | `viewportComparison` |
+| `2.5d` | `projectionAndPicking`, `depthAndOcclusion`, `elevationAndCollision`, `audioAndFeedback` | `viewportComparison`, `spatialReport` |
+| `3d` | Use the common checks and the 3D acceptance criteria above. | Use the common evidence. |
+
+Use the viewport comparison to show the gameplay HUD, controls and visible
+area on the intended input and aspect-ratio targets. In the 2.5D spatial
+report, include the cases for depth ties, occluded targets, and elevation
+and collision applicable to the scene.
+
+Change each check to `passed` only after exercising it on the indicated
+build and device. From the OhMyGame source checkout run
+`node scripts/check-first-level.mjs <game-workspace>` to get a digest for
+the review and its evidence. Share that build and evidence, then pause.
+
+After explicit human approval and a 10/10 score for the reviewed build, preserve that response
+and save a receipt at `design/first-level-approval.json` with
+`decision: "approved"`, numeric `score: 10`, `sliceId`, `buildId`, `reviewSha256`, `reviewer`
+and `approvedAt` (ISO timestamp). The checker never writes approvals.
+Run `node scripts/check-first-level.mjs <game-workspace> --expand <build-id>`
+before starting the next level. Missing evidence, a stale receipt or a
+different build fails the check. Below 10/10, refine the same first level and
+present a new build. The receipt records the human decision;
+the script cannot authenticate a reviewer or prevent unrelated editors
+from changing workspace files.

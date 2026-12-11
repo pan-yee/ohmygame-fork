@@ -18,6 +18,9 @@ For browser 3D miniature games, external agents can install
 `integrations/skills/diorama-3d-sandbox/SKILL.md` in their Skills directory.
 It covers exploration, sand-table defense and hybrid games using a shared
 spatial blueprint. The browser SDK also supports standalone 2D tower defense.
+For production 2D and 2.5D games, install
+`integrations/skills/production-2d-2-5d/SKILL.md`. It uses the same
+first-level human approval gate with rendering- and input-specific checks.
 
 ## Goal and scope
 

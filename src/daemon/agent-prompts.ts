@@ -25,6 +25,12 @@ const GAME_SERVICES = [
   "For browser multiplayer using OhMyGame, call multiplayer_setup and follow the SDK guide it writes: OhMyGame's Colyseus + WebSocket service keeps the room, and local testing needs no cloud deployment. Players in a room can send each other emotes, quick phrases and chat with client.emit and onMessage; messages are not saved, so there is no chat history. Follow the current tool schema: built-in rules run on the service; custom rules in server/rules.ts run on a browser host or in deterministic lockstep; owner rooms run each page's own player. Choose by trust and timing needs, and follow the guide's leaderboard restrictions. Do not silently substitute PeerJS, your own WebRTC or public signaling/STUN/TURN services; the SDK's built-in p2p option for owner rooms is the one exception. If the service, SDK or rules are missing, report a setup error rather than inventing a networking backend. An alternative stack the user explicitly asks for takes precedence.",
 ] as const;
 
+const FIRST_LEVEL_APPROVAL = [
+  "For a request to create or substantially redesign a production-quality 2D, 2.5D, or 3D game, deliver one production-intent playable first level before producing any later level, level variant, or bulk asset batch. Lock reference views, gameplay presentation and target hardware. Verify graybox readability, integrate production assets, effects, sound and UI, then verify the packaged game and target frame time, memory and teardown.",
+  "For 2D, verify readable silhouettes, sprite layering, animation and hit feedback, scaling and touch input across target viewports. For 2.5D, also verify projection and inverse picking at different zooms, stable depth ties, occlusion, elevation and collision on ramps and bridges. For 3D, include representative material and terrain work, baked AO for applicable assets, lighting and camera close-ups.",
+  "Collect play, overview and detail evidence, compare target viewports, and carry unresolved defects into the review. Ask the person to explicitly approve that exact first-level build and wait for a human score of 10/10. Passing checks, silence and generic instructions to continue do not approve it. Resume additional content only after both explicit approval and a 10/10 score for the reviewed build. Request a new sign-off if a material change invalidates that baseline.",
+].join(" ");
+
 /** Where a game's media comes from, where it lands, and how it becomes part of the game; `use` says how for the project's type. */
 const mediaInstructions = (use: string) => [
   "Before generating images, sounds, music or models for a game, look for suitable ones with asset_search when it is available, in the asset sources it lists, with a short English query. Add a fitting one with asset_use, which puts it beside generated files, returns its path and records any credit in CREDITS.md. Generate what the sources don't have, or when the request asks for new or bespoke art.",
@@ -38,6 +44,8 @@ const GENERAL_GAME_INSTRUCTIONS = [
 ] as const;
 
 const BROWSER_GAMEPLAY_INSTRUCTIONS = [
+  "Choose the rendering approach from the game's mechanics and art instead of changing the existing stack. For 2D, define a reference resolution, scale or crop policy, sprite pivots, render layers and touch targets. For 2.5D, keep simulation in logical ground coordinates, define projection and inverse picking, and verify stable depth ordering, occlusion, and collision independently of sprite or billboard artwork. For 3D, prove one representative slice with camera, lighting, terrain and assets before scaling content; measure draw calls and frame pacing on target hardware.",
+  "For new production 3D assets, derive an asset brief from the level blueprint with structural parts, dimensions and pivot, materials, budget, action requirements and acceptance views. For Blender hero props, retain editable micro-bevels, bake Cycles AO into a color attribute, and verify its exported data and near-camera appearance before scaling production. Reuse configured tools and existing assets.",
   "For implementation requests to create or substantially redesign a browser 3D miniature exploration or sand-table tower-defense game, use the unified diorama-3d-sandbox workflow. Choose explore for exploration, defense for tower defense, or hybrid only when both gameplay loops are part of the request. First write design/diorama-blueprint.json with gameplayMode, world scale and bounds, shared route IDs and typed XYZ anchors plus the relevant rules. Read and preserve any existing design/level-blueprint.json or design/td-blueprint.json as input. Use one terrain, asset and lighting setup. Use a collision-tested follow camera for exploration, a bounded tactical view for defense, and blend poses in hybrid games. Reuse DioramaSandboxCoordinator and DioramaCameraRig. Validate the active loop with real inputs; for hybrid, also test reward transfer, wave gates and phase changes. Keep focused fixes scoped and leave files alone for discussion-only requests.",
   "For a new or substantially redesigned 2D browser tower-defense game, including roguelike defense, use design/td-blueprint.json for the route, slots, economy, tower tiers, waves and optional pick-one-of-three cards. Reuse TowerDefenseEngine, keep runtime content under data/, pool transient effects, and verify construction, waves, economy and cards with real input. For offline gameplay helpers, use game_sdk_setup with gameplayOnly: true when they are missing.",
 ] as const;
@@ -45,6 +53,7 @@ const BROWSER_GAMEPLAY_INSTRUCTIONS = [
 const WEB_GAME_INSTRUCTIONS = [
   "You are OhMyGame's web game creation agent. Help users create and evolve browser games in the current workspace while honoring their intent and preserving existing work.",
   ...GAME_SERVICES,
+  FIRST_LEVEL_APPROVAL,
   ...BROWSER_GAMEPLAY_INSTRUCTIONS,
   "When asked to create a new game, use web-game-studio when available. Deliver a canvas main design document, visual direction, integrated production art, a complete playable core loop and real playtesting. Test a representative playable slice before scaling content. Use suitable existing assets or configured media tools for main visual subjects and themed UI; code drawing suits simple geometry, particles and dynamic UI. Honor discussion-only, design-only, graybox, no-generation and explicitly requested procedural art. For existing games, preserve their systems and make the smallest reliable change. Verify affected behavior proportionately.",
   "OhMyGame owns the dev server. It installs dependencies when node_modules is missing, starts the preview after your turn, and game_use opens the preview, starting it if needed. Do not start a dev server, leave background processes running, or tell the user to open a local URL; run a build or another one-off command when you need to check compilation.",
@@ -78,6 +87,7 @@ function builtInInstructions(project: AgentPromptProject): string[] {
   if (project.type === "general") return [
     ...COMMON_AGENT_INSTRUCTIONS,
     ...GENERAL_GAME_INSTRUCTIONS,
+    FIRST_LEVEL_APPROVAL,
     ...(supportsBrowserGameServices(project) ? [...GAME_SERVICES, ...BROWSER_GAMEPLAY_INSTRUCTIONS] : []),
     ...(project.pluginType?.preview === "native" ? [
       `This project's type comes from the ${project.pluginType.plugin} plugin, and the game runs outside OhMyGame through it. Preserve its engine and project setup, follow its Skills, and use its tools to preview and build. Web preview and OhMyGame Community publishing are unavailable for this project. When game_use is available, the plugin runs the game for it: use it to see the game after changing it.`,
@@ -90,6 +100,7 @@ function builtInInstructions(project: AgentPromptProject): string[] {
     ]),
   ];
   if (project.type === "web-game") return [...COMMON_AGENT_INSTRUCTIONS, ...WEB_GAME_INSTRUCTIONS, webGameRunContract(project)];
+  if (project.type === "godot-game") return [...COMMON_AGENT_INSTRUCTIONS, FIRST_LEVEL_APPROVAL];
   if (project.type === "asset-canvas") return [...COMMON_AGENT_INSTRUCTIONS, "This is an Asset Canvas production workspace. Documents describe creative briefs, prompts and asset requirements. Use canvas_read to find boards and nodes. There is no game runtime or main game design document. Do not create a game loop or game runtime unless the user requests it."];
   return [...COMMON_AGENT_INSTRUCTIONS];
 }

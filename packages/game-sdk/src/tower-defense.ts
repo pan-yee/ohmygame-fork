@@ -89,6 +89,7 @@ export class TowerDefenseEngine {
   #enemies: ActiveEnemy[] = [];
   #towers: PlacedTower[] = [];
   #flights: Flight[];
+  #aim = new WeakMap<PlacedTower, { target?: ActiveEnemy; searchIn: number }>();
   #gold: number;
   #baseHp: number;
   #phase: TdPhase = "ready";
@@ -225,8 +226,8 @@ export class TowerDefenseEngine {
       if (--this.#baseHp === 0) { this.#phase = "defeat"; return; }
     }
     for (const tower of this.#towers) {
-      tower.cooldownLeft -= TICK;
-      if (tower.cooldownLeft <= 1e-9) this.#fire(tower, shots);
+      if (tower.cooldownLeft > 0) tower.cooldownLeft -= TICK;
+      this.#updateTower(tower, shots);
     }
     if (this.#group === wave.length && !this.#enemies.length) {
       for (const flight of this.#flights) flight.left = 0;
@@ -254,12 +255,33 @@ export class TowerDefenseEngine {
     return true;
   }
 
-  #fire(tower: PlacedTower, shots: ProjectileShot[]): void {
+  #updateTower(tower: PlacedTower, shots: ProjectileShot[]): void {
     const stats = tower.blueprint.upgrades?.[tower.level - 2] ?? tower.blueprint;
+    let aim = this.#aim.get(tower);
+    if (!aim) {
+      aim = { searchIn: 0 };
+      this.#aim.set(tower, aim);
+    }
+    aim.searchIn -= TICK;
+    if (aim.searchIn <= 1e-9) {
+      aim.target = this.#findTarget(tower, stats.range);
+      aim.searchIn = TARGET_INTERVAL;
+    }
+    if (tower.cooldownLeft > 1e-9) return;
+    const target = aim.target;
+    if (!target || target.hp <= 0 || target.waypointIndex >= this.#config.waypoints.length ||
+      distance(target, tower) > stats.range || !this.#fire(tower, target, stats, shots)) {
+      tower.cooldownLeft = 0;
+      return;
+    }
+    tower.cooldownLeft += Math.max(TICK, stats.cooldownSec / this.#fireRateMultiplier);
+  }
+
+  #findTarget(tower: PlacedTower, range: number): ActiveEnemy | undefined {
     let target: ActiveEnemy | undefined;
     let closestToBend = Infinity;
     for (const enemy of this.#enemies) {
-      if (distance(enemy, tower) > stats.range) continue;
+      if (distance(enemy, tower) > range) continue;
       const remaining = distance(enemy, this.#config.waypoints[enemy.waypointIndex]);
       if (!target || enemy.waypointIndex > target.waypointIndex ||
         (enemy.waypointIndex === target.waypointIndex && remaining < closestToBend)) {
@@ -267,17 +289,19 @@ export class TowerDefenseEngine {
         closestToBend = remaining;
       }
     }
-    tower.cooldownLeft = TARGET_INTERVAL;
-    if (!target) return;
+    return target;
+  }
+
+  #fire(tower: PlacedTower, target: ActiveEnemy, stats: TowerStats, shots: ProjectileShot[]): boolean {
     const travelSec = stats.projectileTravelSec ?? 0;
     const flight = travelSec > 0 ? this.#flights.find(candidate => candidate.left === 0) : undefined;
-    if (travelSec > 0 && !flight) return;
+    if (travelSec > 0 && !flight) return false;
     const shot = { fromX: tower.x, fromZ: tower.z, targetEnemyId: target.id,
       damage: stats.damage * this.#damageMultiplier, slowRatio: stats.slowRatio ?? 0, travelSec };
     if (flight) Object.assign(flight, { left: travelSec, targetEnemyId: shot.targetEnemyId, damage: shot.damage, slowRatio: shot.slowRatio });
     else this.#hit(shot);
     shots.push(shot);
-    tower.cooldownLeft = Math.max(TARGET_INTERVAL, stats.cooldownSec / this.#fireRateMultiplier);
+    return true;
   }
 
   #hit(shot: Pick<ProjectileShot, "targetEnemyId" | "damage" | "slowRatio">): void {

@@ -31,6 +31,8 @@ export async function auditCanvasModel(workspace: string, file: string): Promise
     return [`Model is ${(size / 1024 ** 2).toFixed(2)} MiB and exceeds the 15 MiB web asset budget.`];
   const json = await modelJson(absolutePath, size) as { images?: { uri?: unknown }[]; buffers?: { uri?: unknown }[] } | undefined;
   const issues: string[] = [];
+  let totalBytes = size;
+  const counted = new Set([absolutePath]);
   for (const uri of new Set([...(json?.images ?? []), ...(json?.buffers ?? [])].map(entry => entry.uri))) {
     if (typeof uri !== "string" || /^data:/i.test(uri)) continue;
     try {
@@ -38,10 +40,16 @@ export async function auditCanvasModel(workspace: string, file: string): Promise
       if (!decoded || /[:\\]/.test(decoded) || decoded.startsWith("/") || decoded.includes("\0"))
         throw new Error("Use a local relative path.");
       const target = await resolveWorkspaceEntry(workspace, path.posix.join(path.posix.dirname(file), decoded));
-      if (!(await stat(target.absolutePath)).isFile()) throw new Error("Reference must point to a file.");
+      if (counted.has(target.absolutePath)) continue;
+      const dependency = await stat(target.absolutePath);
+      if (!dependency.isFile()) throw new Error("Reference must point to a file.");
+      counted.add(target.absolutePath);
+      totalBytes += dependency.size;
     } catch (cause) {
       issues.push(`Model reference "${uri}" cannot be loaded: ${cause instanceof Error ? cause.message : String(cause)}`);
     }
   }
+  if (totalBytes > MODEL_BUDGET)
+    issues.push(`Model and local dependencies total ${(totalBytes / 1024 ** 2).toFixed(2)} MiB and exceed the 15 MiB web asset budget.`);
   return issues;
 }

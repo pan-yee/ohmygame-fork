@@ -6,12 +6,24 @@ function prompt(project: Parameters<typeof appendSystemPromptForProject>[0]): st
 }
 
 describe("OhMyGame system prompt", () => {
+  it("requires exact-build human sign-off before expanding a production game", () => {
+    for (const type of ["general", "web-game", "godot-game"] as const) {
+      const text = prompt({ type });
+      expect(text).toContain("before producing any later level");
+      expect(text).toContain("explicitly approve that exact first-level build and wait");
+      expect(text).toContain("production-quality 2D, 2.5D, or 3D game");
+      expect(text).toContain("human score of 10/10");
+    }
+    expect(prompt({ type: "asset-canvas" })).not.toContain("exact first-level build");
+  });
+
   it("offers all three 3D diorama modes and a separate 2D tower defense workflow", () => {
     const web = prompt({ type: "web-game" });
     expect(web).toContain("design/td-blueprint.json");
     expect(web).toContain("design/diorama-blueprint.json");
     expect(web).toContain("hybrid only when both gameplay loops");
     expect(web).toContain("2D browser tower-defense");
+    expect(web).toContain("inverse picking");
     expect(web).toContain("gameplayOnly: true");
     expect(prompt({ type: "general" })).toContain("TowerDefenseEngine");
     expect(prompt({ type: "asset-canvas" })).not.toContain("TowerDefenseEngine");

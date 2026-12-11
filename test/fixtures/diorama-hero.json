@@ -1,0 +1,19 @@
+{
+  "id": "waystone",
+  "role": "Hero landmark for the miniature exploration and tower defense scene",
+  "silhouette": "Stepped round base, twin uprights, recessed jade panel, wide lintel and bronze crest",
+  "footprintMeters": [1.76, 1.76],
+  "heightMeters": 1.65,
+  "pivot": "Bottom center, Blender Z-up converted to glTF Y-up",
+  "maxTriangles": 8000,
+  "maxBytes": 1048576,
+  "minAoContrast": 0.12,
+  "aoStrength": 0.45,
+  "rig": "Static prop",
+  "materials": [
+    { "name": "Basalt", "color": [0.21, 0.27, 0.26], "metallic": 0, "roughness": 0.84 },
+    { "name": "Weathered sandstone", "color": [0.55, 0.4, 0.23], "metallic": 0, "roughness": 0.88 },
+    { "name": "Bronze bands", "color": [0.38, 0.23, 0.1], "metallic": 0.65, "roughness": 0.8 },
+    { "name": "Jade insert", "color": [0.08, 0.45, 0.28], "metallic": 0, "roughness": 0.78 }
+  ]
+}

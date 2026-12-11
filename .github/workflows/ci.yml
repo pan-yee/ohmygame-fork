@@ -82,6 +82,17 @@ jobs:
       - run: bun run test:node-runtime
       # test:node-runtime already built the host used by the recording check.
       - run: bun run build:renderer
+      - name: Check 2D input and Three.js diorama gameplay
+        env:
+          OHMYGAME_GAMEPLAY_REPORT: gameplay-regression
+        run: node scripts/test-web-game-runtime.mjs --gameplay-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gameplay-regression-${{ matrix.os }}
+          path: gameplay-regression
+          if-no-files-found: ignore
+          retention-days: 14
       - run: node scripts/test-game-recording.mjs
       - run: node scripts/test-desktop-background.mjs
       # Loads plugins' panels in Electron, on this branch's page components and,

@@ -1,5 +1,5 @@
 import { canvasImagePresetPrompt } from "../src/shared/canvas-image-presets.js";
-import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -292,6 +292,17 @@ describe("Markdown design workspace", () => {
     expect((await checkCanvasWorkspace(project.workspacePath)).issues).toEqual([
       { file: modelPath, message: expect.stringContaining("textures/missing.png") },
       { file: modelPath, message: expect.stringContaining("https://example.com/skin.png") },
+    ]);
+    const texturePath = path.join(project.workspacePath, ".ohmygame/media/files/pack/textures/hero/skin.png");
+    await truncate(texturePath, 8 * 1024 ** 2);
+    await writeFile(path.join(project.workspacePath, modelPath), JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "textures/hero/skin.png" }, { uri: "textures/hero/%73kin.png" }],
+    }));
+    expect((await checkCanvasWorkspace(project.workspacePath)).issues).toEqual([]);
+    await truncate(texturePath, 16 * 1024 ** 2);
+    expect((await checkCanvasWorkspace(project.workspacePath)).issues).toEqual([
+      { file: modelPath, message: expect.stringContaining("16.00 MiB") },
     ]);
     for (const directory of ["assets/files", ".ohmygame/media/imported", ".ohmygame/media", "src", ".ohmygame/media/files/../../../src", ".ohmygame/media/files/pack/", ".ohmygame/media/files/./pack"]) expect((await nested(directory)).statusCode, directory).toBe(400);
     expect((await folder("..")).statusCode).toBe(400);

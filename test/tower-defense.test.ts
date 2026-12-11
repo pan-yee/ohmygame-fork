@@ -13,6 +13,28 @@ const config: TowerDefenseConfig = {
 };
 
 describe("tower defense SDK", () => {
+  it("lets attack-speed cards speed up a tower already acquiring targets at 10 Hz", () => {
+    function shots(multiplier: number): number {
+      const engine = new TowerDefenseEngine({
+        ...config,
+        waypoints: [{ x: 0, z: 0 }, { x: 10, z: 0 }],
+        towers: [{ ...config.towers[0], cooldownSec: 0.1 }],
+        waves: [[{ ...group, speed: 0.01, hp: 1 }], [{ ...group, speed: 0.01, hp: 100 }]],
+        cardOffers: { 1: [{ id: "rate", fireRateMultiplier: multiplier }, { id: "other" }, { id: "keep" }] },
+      });
+      engine.buildTower("slot", "tower");
+      engine.startNextWave();
+      expect(engine.step(0.05).waveCleared).toBe(true);
+      expect(engine.chooseCard("rate")).toBe(true);
+      engine.startNextWave();
+      let fired = 0;
+      for (let tick = 0; tick < 20; tick++) fired += engine.step(0.05).shots.length;
+      return fired;
+    }
+    expect(shots(1)).toBe(10);
+    expect(shots(2)).toBe(19);
+  });
+
   it("carries movement across route bends and duplicate waypoints, and stops on defeat", () => {
     const engine = new TowerDefenseEngine(config);
     expect(engine.startNextWave()).toBe(true);

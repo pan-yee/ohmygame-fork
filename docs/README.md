@@ -5,6 +5,9 @@ The [中文快速指引](contributing.zh-CN.md) summarizes the same workflow in 
 [maintaining.md](maintaining.md) covers triage, review, the `dev`/`main` transition,
 and release preparation.
 
+See [Game production pipelines](game-production-pipelines.md) for 2D, 2.5D
+and 3D game authoring and acceptance checks.
+
 ## Where to change things
 
 The React renderer talks to a local Fastify daemon over HTTP and SSE. The daemon
