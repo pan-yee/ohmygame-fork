@@ -1,0 +1,16 @@
+{
+  "name": "ohmygame-glb-optimize",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone GLB optimizer for OhMyGame web-game assets (dedup, prune, weld, quantize, optional simplify, meshopt). Not part of the OhMyGame app.",
+  "scripts": {
+    "optimize": "node optimize-glb.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.2.0",
+    "@gltf-transform/extensions": "^4.2.0",
+    "@gltf-transform/functions": "^4.2.0",
+    "meshoptimizer": "^0.22.0"
+  }
+}
