@@ -3769,9 +3769,9 @@ export function createApp(options: AppOptions = {}) {
     return reply.code(cause.statusCode).send({ error: cause.message, code: cause.code });
   };
 
-  registerGameFactoryRoutes(app, dataDirectory, async (run, files, target) => {
+  registerGameFactoryRoutes(app, dataDirectory, async (run, files, target, autoName = !!target?.idea) => {
     const prepare = target && await production.prepare(target, run, files.get("qa/report.json"));
-    const project = await importFactoryProject(projects, pluginServices, run, files);
+    const project = await importFactoryProject(projects, pluginServices, run, files, autoName);
     if (!prepare) return project;
     try {
       await prepare(project);

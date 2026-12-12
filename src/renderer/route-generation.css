@@ -16,17 +16,23 @@
   flex-wrap: wrap;
 }
 
+.route-generation summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
 .route-generation form {
+  margin-top: var(--space-3);
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: 2fr repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .route-generation form[data-tower="true"] {
-  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.route-generation form > p,
 .route-generation > p {
   grid-column: 1 / -1;
   margin: 0;

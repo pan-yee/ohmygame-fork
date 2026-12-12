@@ -98,6 +98,7 @@ type ImportProject = (
   run: FactoryRun,
   files: ReadonlyMap<string, Buffer>,
   production?: ProductionRoute,
+  autoName?: boolean,
 ) => Promise<ProjectState>;
 
 export function registerGameFactoryRoutes(
@@ -308,11 +309,11 @@ export function registerGameFactoryRoutes(
     "/game-factory/:id/import",
     async (request, reply) => {
       const input = request.body;
-      const standalone = Check(
-        Type.Object({}, { additionalProperties: false }),
-        input,
+      const standalone = Type.Object(
+        { autoName: Type.Optional(Type.Boolean()) },
+        { additionalProperties: false },
       );
-      if (!standalone && !Check(handoff, input))
+      if (!Check(standalone, input) && !Check(handoff, input))
         return reply.code(400).send({ error: "Invalid production request." });
       if (busy || active?.id === request.params.id)
         return reply.code(409).send({ error: "Game Factory is busy." });
@@ -352,7 +353,9 @@ export function registerGameFactoryRoutes(
           .send(
             production
               ? await importProject(verified, files, production)
-              : await importProject(verified, files),
+              : Check(standalone, input) && input.autoName
+                ? await importProject(verified, files, undefined, true)
+                : await importProject(verified, files),
           );
       } catch (error) {
         return reply.code(409).send(conflict(error));

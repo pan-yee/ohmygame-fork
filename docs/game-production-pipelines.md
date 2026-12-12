@@ -1,5 +1,9 @@
 # Game production pipelines
 
+New routes need no title. The first agent turn names the project from the idea.
+Without an idea, the local prototype keeps its route or template title.
+Advanced settings contain the seed, retry count and tower defense waves.
+
 Choose the rendering model from the interaction and art direction. Keep
 the existing engine for an established game. Build one representative
 playable slice before producing the remaining assets or levels.

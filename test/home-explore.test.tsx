@@ -184,7 +184,8 @@ it("creates a Web game with the final choices from the game route card", async (
   expect(select("Rendering").textContent).toBe("3D");
   expect(select("Engine").textContent).toBe("Three.js");
   expect(select("Game genre").textContent).toBe("Miniature world");
-  expect(document.querySelector<HTMLInputElement>('.route-generation input[name="title"]')?.value).toBe("Miniature world · 3D");
+  expect(document.querySelector('.route-generation input[name="title"]')).toBeNull();
+  expect(document.querySelector('.route-generation details:not([open]) input[name="seed"]')).not.toBeNull();
   expect(document.querySelector('.route-generation input[name="waves"]')).toBeNull();
   await choose("Game genre", "Tower defense");
   await choose("Engine", "Phaser");

@@ -115,6 +115,7 @@ export async function importFactoryProject(
   services: PluginServices,
   run: FactoryRun,
   files: ReadonlyMap<string, Buffer>,
+  autoName = false,
 ): Promise<ProjectState> {
   return withFactoryWorkspace(
     run,
@@ -122,21 +123,29 @@ export async function importFactoryProject(
     () => projects.createImportStaging(),
     async (folder) => {
       if (run.engine === "webgl")
-        return projects.import(folder, {
-          name: run.title,
-          kind: "web-game",
-        });
+        return projects.import(
+          folder,
+          {
+            name: run.title,
+            kind: "web-game",
+          },
+          { autoName },
+        );
 
       const type = PLUGIN_PROJECT_KINDS["godot-game"];
       await adoptTypedProject({ folder, type, services });
       const selected = await projectKindAt(folder, services);
       if (selected?.pluginType?.id !== type)
         throw new Error("Enable the Godot plugin before importing.");
-      return projects.import(folder, {
-        name: run.title,
-        type: selected.kind,
-        pluginType: selected.pluginType,
-      });
+      return projects.import(
+        folder,
+        {
+          name: run.title,
+          type: selected.kind,
+          pluginType: selected.pluginType,
+        },
+        { autoName },
+      );
     },
   );
 }

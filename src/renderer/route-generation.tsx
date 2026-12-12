@@ -137,7 +137,9 @@ export function useRouteGeneration(
                 method: "POST",
                 body: JSON.stringify(
                   candidate.engine === "godot"
-                    ? {}
+                    ? message.prompt.trim()
+                      ? { autoName: true }
+                      : {}
                     : { engine: target.engine, idea: message.prompt },
                 ),
               },
@@ -258,7 +260,8 @@ export function useRouteGeneration(
             targetEngine: route.engine,
           },
         }),
-        title: String(values.get("title")).trim(),
+        title:
+          mode === "route" ? routeName(route) : t("gameFactory.defaultTitle"),
         waves: Number(values.get("waves") ?? 1),
         seed: Number(values.get("seed")),
         retries: Number(values.get("retries")),
@@ -400,59 +403,49 @@ function BriefForm({
   id: string;
   disabled: boolean;
 }) {
-  const template = mode === "route";
   const tower = route.genre === "towerDefense";
   return (
-    <form
-      id={id}
-      data-tower={tower}
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <Field label={t("gameFactory.titleLabel")}>
-        {(field) => (
-          <Input
-            {...field}
-            name="title"
-            required
-            pattern="(?=.*\S)[^<>\x00-\x1f]+"
-            title={t("gameFactory.titleHint")}
-            maxLength={60}
-            value={
-              draft.title ??
-              (template ? routeName(route) : t("gameFactory.defaultTitle"))
-            }
-            onChange={(e) => onEdit("title", e.currentTarget.value)}
-            disabled={disabled}
-          />
-        )}
-      </Field>
-      {(
-        [
-          ["waves", 1, 20, 4],
-          ["seed", 0, 2147483647, 731],
-          ["retries", 0, 3, 0],
-        ] as const
-      )
-        .filter(([key]) => tower || key !== "waves")
-        .map(([key, min, max, value]) => (
-          <Field label={t(`gameFactory.${key}`)} key={key}>
-            {(field) => (
-              <Input
-                {...field}
-                type="number"
-                required
-                min={min}
-                max={max}
-                name={key}
-                value={draft[key] ?? value}
-                onChange={(e) => onEdit(key, e.currentTarget.value)}
-                disabled={disabled}
-              />
-            )}
-          </Field>
-        ))}
+    <>
+      <details>
+        <summary>{t("gameFactory.advanced")}</summary>
+        <form
+          onInvalidCapture={(event) => {
+            const details = event.currentTarget.closest("details");
+            if (details) details.open = true;
+          }}
+          id={id}
+          data-tower={tower}
+          onSubmit={(event) => event.preventDefault()}
+        >
+          {(
+            [
+              ["waves", 1, 20, 4],
+              ["seed", 0, 2147483647, 731],
+              ["retries", 0, 3, 0],
+            ] as const
+          )
+            .filter(([key]) => tower || key !== "waves")
+            .map(([key, min, max, value]) => (
+              <Field label={t(`gameFactory.${key}`)} key={key}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="number"
+                    required
+                    min={min}
+                    max={max}
+                    name={key}
+                    value={draft[key] ?? value}
+                    onChange={(e) => onEdit(key, e.currentTarget.value)}
+                    disabled={disabled}
+                  />
+                )}
+              </Field>
+            ))}
+        </form>
+      </details>
       {mode === "godot" && <p>{t("gameFactory.godot")}</p>}
-    </form>
+    </>
   );
 }
 

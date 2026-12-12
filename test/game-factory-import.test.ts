@@ -105,9 +105,25 @@ async function fixture(engine: FactoryRun["engine"], bundled = false) {
     files,
     projects,
     run,
-    load: () => importFactoryProject(projects, services, run, files),
+    load: (autoName = false) =>
+      importFactoryProject(projects, services, run, files, autoName),
   };
 }
+
+it("allows first-turn naming for new route ideas and respects manual renames", async () => {
+  const { projects, load, run } = await fixture("webgl");
+  expect((await load()).name).toBe(run.title);
+  const project = await load(true);
+  expect(project.nameSource).toBe("default");
+  expect(
+    (await projects.nameAutomatically(project.id, "Firefly Forest"))?.name,
+  ).toBe("Firefly Forest");
+  await projects.rename(project.id, "My forest");
+  expect(
+    await projects.nameAutomatically(project.id, "Late suggestion"),
+  ).toBeUndefined();
+  expect(project.name).toBe("My forest");
+});
 
 it("binds the tested rules and target to one managed project without granting approval", async () => {
   const { directory, run, load, projects } = await fixture("webgl");

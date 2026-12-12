@@ -462,7 +462,7 @@ export class ProjectManager {
    * history is bound to it. Its type is the one its `ohmygame.json` names;
    * a first-version archive's manifest names one for a folder without it.
    */
-  async import(workspacePath: string, settings: ProjectSettings | ProjectArchiveSettings): Promise<ProjectState> {
+  async import(workspacePath: string, settings: ProjectSettings | ProjectArchiveSettings, options?: { autoName?: boolean }): Promise<ProjectState> {
     const manifest = "type" in settings ? { type: settings.type, ...(settings.pluginType ? { pluginType: settings.pluginType } : {}) } : undefined;
     if (manifest && !isProjectType(manifest.type)) throw new ProjectWorkspaceError("The project type is not supported");
     // compat: since beta.5.12, keep until a major version. Normalize the ZIP's private
@@ -483,7 +483,8 @@ export class ProjectManager {
       const candidate = {
         ...Object.fromEntries(PROJECT_SETTING_KEYS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]])),
         ...typed,
-        version: 1, id, nameSource: "manual", updatedAt, origin: "imported",
+        version: 1, id, updatedAt, origin: "imported",
+        ...(options?.autoName ? { name: defaultProjectName(typed.type), nameSource: "default" } : { nameSource: "manual" }),
       };
       try {
         // Imported settings pass the same checks as saved ones, before writing.
