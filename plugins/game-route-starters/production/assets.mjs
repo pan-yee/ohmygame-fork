@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, writeFile, lstat } from "node:fs/promises";
+import { mkdir, readdir, writeFile, lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { spriteFootprint } from "./asset-audit.mjs";
 
 const root = path.resolve(process.argv[2] || ".");
 const folder = path.join(root, "art-src");
@@ -22,10 +23,17 @@ async function entries(sub, ext) {
 }
 
 const sprites = await entries("sprites", ".png");
+const projection = new Map();
+const density = process.argv.indexOf("--pixels-per-metre");
+const pixelsPerMetre = density < 0 ? 192 : Number(process.argv[density + 1]);
+if (!Number.isInteger(pixelsPerMetre) || pixelsPerMetre < 1 || pixelsPerMetre > 4092)
+  throw Error("Choose --pixels-per-metre in the range 1 to 4092.");
 for (const file of await entries("static", ".glb")) {
   const blender =
     process.env.BLENDER_EXECUTABLE ||
-    (process.platform === "win32" ? "C:/Program Files/Blender Foundation/Blender 4.5/blender.exe" : "blender");
+    (process.platform === "win32"
+      ? "C:/Program Files/Blender Foundation/Blender 4.5/blender.exe"
+      : "blender");
   const iso = process.argv.includes("--iso");
   execFileSync(
     blender,
@@ -40,11 +48,16 @@ for (const file of await entries("static", ".glb")) {
       "--",
       file,
       output,
-      ...(iso ? ["--sprite"] : []),
+      ...(iso ? ["--sprite", "--pixels-per-metre", String(pixelsPerMetre)] : []),
     ],
     { windowsHide: true, timeout: 240000, stdio: "inherit" },
   );
-  if (iso) sprites.push(path.join(output, path.parse(file).name + ".png"));
+  if (iso) {
+    const base = path.join(output, path.parse(file).name);
+    const image = base + ".png";
+    projection.set(image, JSON.parse(await readFile(base + ".projection.json", "utf8")));
+    sprites.push(image);
+  }
 }
 if (sprites.length) {
   const frames = Object.create(null),
@@ -56,7 +69,11 @@ if (sprites.length) {
   for (const source of sprites) {
     const name = path.parse(source).name;
     if (frames[name]) throw Error("Duplicate sprite " + name);
-    const { data, info } = await sharp(source).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sharp(source, { limitInputPixels: 4092 ** 2 })
+      .toColourspace("srgb")
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
     if (process.argv.includes("--chroma-green")) {
       for (let i = 0; i < data.length; i += 4)
         if (data[i + 1] > 200 && data[i] < 65 && data[i + 2] < 65) data[i + 3] = 0;
@@ -68,8 +85,15 @@ if (sprites.length) {
       row = 0;
     }
     if (width > 4092 || y + height + 2 > 4096) throw Error("Split oversized atlas into smaller sets.");
-    frames[name] = { x, y, width, height, pivot: [0.5, 1] };
-    images.push({ input: data, raw: { width, height, channels: 4 }, left: x, top: y });
+    const { bounds, pivot } = spriteFootprint(data, width, height, name);
+    const camera = projection.get(source);
+    frames[name] = { x, y, width, height, bounds, pivot: camera?.pivot ?? pivot, projection: camera };
+    // Keep neighbouring tiles out of bilinear samples at either edge.
+    const input = await sharp(data, { raw: { width, height, channels: 4 } })
+      .extend({ top: 2, right: 2, bottom: 2, left: 2, extendWith: "copy" })
+      .png()
+      .toBuffer();
+    images.push({ input, left: x - 2, top: y - 2 });
     x += width + 4;
     w = Math.max(w, x - 2);
     row = Math.max(row, height);

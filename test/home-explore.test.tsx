@@ -94,7 +94,9 @@ it("creates a Web game with the final choices from the game route card", async (
   expect(select("Engine").textContent).toBe("Three.js");
   await choose("Game genre", "Tower defense");
   await choose("Rendering", "3D");
+  expect(document.querySelector(".new-game-route-fields")?.textContent).toContain("Requires a 3D renderer");
   await choose("Engine", "Three.js");
+  expect(document.querySelector(".new-game-route-fields")?.textContent).not.toContain("Requires a 3D renderer");
   await act(async () => document.querySelector<HTMLButtonElement>(".new-game-dialog .ui-dialog-close")!.click());
   expect(document.querySelector(".new-game-route-fields")).toBeNull();
   await act(async () => card.click());

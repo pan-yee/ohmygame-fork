@@ -972,15 +972,21 @@ const zhCN: typeof en = {
     },
   },
   production: {
+    repair: "修复并复测",
+    emulated: "已在桌面和模拟触屏环境中测试。发布前请在目标设备上检查性能。",
+    noAudio: "录像未捕获游戏音频，请在试玩时确认声音。",
     coverage: "有一档屏幕的主画布占比低于 40%，请检查画面大小和操作区。",
     restart: "当前后端不支持制作流程。请启动新版后端后重试。",
-    title: "首关验收", refresh: "重新检查", approve: "确认本版本达到 10 分", expand: "规划下一关",
+    title: "关卡验收", refresh: "重新检查", approve: "确认本版本达到 10 分", expand: "规划下一关",
     help: "请先试玩并检查截图和录像。构建或验收材料变更后需要重新确认。",
     approved: "当前版本已通过人工验收。", loading: "正在检查构建和验收材料…",
   },
   newGame: {
     route: {
       genre: "玩法类型", rendering: "游戏维度", engine: "引擎",
+      recommended: "此玩法的推荐配置",
+      custom: "自选配置，需验证引擎和操作方式",
+      adapter: "需要另接 3D 渲染器。可直接选用 Three.js。",
       idea: "描述你的游戏，也可以直接用当前配置开始…",
     },
     unavailableType: "这个项目类型已不可用，请选择其他类型。",

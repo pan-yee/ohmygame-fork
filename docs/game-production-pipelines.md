@@ -33,26 +33,54 @@ The agent adapts the proposed rules, prepares assets and builds dist/.
 An agent turn with changes, test cases and a built index also triggers
 a local verification pass when a valid current report is missing.
 
-The verifier snapshots dist/ for both the ZIP and the offline browser test.
-It samples a clip and images at real input steps, checks declared state,
-frame contrast, failed requests, console errors and p95 frame intervals at
-1280×720 and 390×844. These are desktop viewport simulations. Defaults are
-30 MiB of distribution files, 50 ms p95 and a minimum of three cases.
-The initial run and three repairs share a counter in review/status.json.
-The agent makes repairs in the current task. The checker never buys another
-model call. After a blocked run, inspect the failure before using --reset.
+A managed verification checks the selected route, all declared level data,
+the input plan and a temporary snapshot of dist/. The guide copied into
+each project describes the [playtest contract](../plugins/game-route-starters/production/guide.md).
+The bundled starter reuses SDK simulation code. Three-dimensional choices
+with a 2D-first engine need an explicit 3D adapter. An edited choice remains
+the user's choice.
 
-Use Level review in the play toolbar to inspect the evidence. Only an
-explicit 10/10 action should write an approval. The daemon also stores
-a local receipt outside the workspace. The expansion tool and community
-publish path recheck it, the distribution, the blueprint, the playtest
-plan and the level data. This local workflow cannot restrict independent
-file edits or authenticate the person at the keyboard. UI approval is
-required for managed routes even when the standalone CLI accepts a receipt.
-The next matching genre and rendering pair receives the last approved
-performance numbers and fixed-category failure tags, without prior prompts
-or game code. Test the workflow locally with
-`node --import tsx scripts/test-production-route.mjs`.
+- Supply 3–30 input cases including a detail action. Each genre requires
+  specific state transitions, a win and a restart. For example, the action
+  route checks that an enemy reacts to damage and subsequently counters.
+  Visual observations use a status, note and evidence key. Keep blockers in
+  the plan until resolved. Legacy text notes must be rechecked. Existing
+  unversioned data is preserved, never silently converted to passing evidence.
+- Run the local verifier with Node 22.19+. Each run uses isolated Electron
+  sessions for desktop and touch (390×844 or 844×390). It captures a
+  continuous 12 fps clip, optional game audio, frame intervals, heap samples
+  and two viewpoints. A cold replay through the detail action isolates
+  profiling from recording. Set profileMs to 30000–60000 for a stress run.
+  The short default is a smoke test. Verify on target hardware separately.
+- Defaults are 30 MiB for dist, 50 ms p95, and estimated inventory limits
+  of 250,000 triangles, 300 draws and 128 MiB of texture memory. A 3D route
+  needs actual graphics work, a moving scene and a visible rendering canvas.
+  Inventory estimates cannot predict every frame. Visual and audio quality
+  still require a human decision.
+- The initial test and three changed repair attempts share review/status.json.
+  Rechecking identical failures does not consume a repair. An interrupted
+  run can be reclaimed after seven minutes. The current agent reads the
+  failure and repairs the cause. The review dialog can request a targeted
+  repair. No new model request is purchased by the verifier.
+- Only an explicit 10/10 action approves the exact candidate. Keep first-level
+  rules and original input cases intact when adding levels. Append consecutive
+  IDs to levels, data/level-NN.json, and cases with level and expect.level.
+  The first receipt and snapshot remain outside the workspace. Retest the
+  full candidate and approve its new digest before publishing. If first-level
+  content changes, review a new standalone baseline first.
+- The daemon extracts the approved archive in an isolated directory. Only
+  platform manifest updates and a cover can alter the scheduled output.
+  File hashes are checked again on the final ZIP and its gameplay is replayed.
+  Ordinary projects keep their own startup/build configuration.
+- The next project on the same genre, rendering mode and engine receives the
+  latest desktop/touch benchmark, category-specific regression suggestions
+  and resolved candidate hashes. The local profile retains ten approved samples
+  per combination without storing past prompts or game code in the benchmarks.
+
+Run `node --test plugins/game-route-starters/production/asset-audit.test.mjs`,
+`node scripts/test-production-play.mjs` and
+`node --import tsx scripts/test-production-route.mjs` for offline regression
+checks. They use disposable fixtures and never contact a publisher.
 
 ## Regression checks in OhMyGame
 

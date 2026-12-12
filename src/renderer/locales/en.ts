@@ -986,6 +986,9 @@ const en = {
     },
   },
   production: {
+    repair: "Fix and retest",
+    emulated: "Desktop and simulated touch. Check performance on the target device before release.",
+    noAudio: "The clip has no captured game audio. Check sound in the playable build.",
     coverage: "The main canvas covers less than 40% of a viewport. Check the framing and control sizes.",
     restart: "The production service is unavailable. Start the updated daemon and try again.",
     title: "Level review", refresh: "Refresh", approve: "Approve this build · 10/10", expand: "Plan the next level",
@@ -995,6 +998,9 @@ const en = {
   newGame: {
     route: {
       genre: "Game genre", rendering: "Rendering", engine: "Engine",
+      recommended: "Recommended for this genre",
+      custom: "Custom setup · verify the engine and controls",
+      adapter: "Requires a 3D renderer. Three.js works directly.",
       idea: "Describe your game, or start with the selected settings…",
     },
     unavailableType: "This project type is no longer available. Choose another type.",

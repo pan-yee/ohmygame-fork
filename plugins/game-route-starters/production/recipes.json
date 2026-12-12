@@ -1,32 +1,214 @@
 {
   "towerDefense": {
     "objective": "Protect the nest through three escalating waves with scarce build slots.",
-    "controls": ["place", "upgrade", "start wave"],
-    "checks": ["reject occupied slots", "deduct costs once", "leaks damage the base", "win after final spawn dies"],
-    "rules": {"waves":[4,7,12],"coins":100,"cost":25,"baseHP":5,"path":[[0,2],[3,2],[3,5],[8,5]]}
+    "controls": [
+      "place",
+      "upgrade",
+      "wave",
+      "restart"
+    ],
+    "checks": [
+      "reject occupied and out-of-map slots",
+      "deduct costs once",
+      "upgrade changes damage",
+      "leaks damage the base",
+      "win after the final enemy dies or exits"
+    ],
+    "rules": {
+      "waves": [4, 7, 12],
+      "coins": 100,
+      "cost": 25,
+      "baseHP": 5,
+      "path": [
+        [0, 2],
+        [3, 2],
+        [3, 5],
+        [8, 5]
+      ],
+      "slots": [
+        [2, 3],
+        [4, 4],
+        [6, 6],
+        [1, 1]
+      ],
+      "enemy": {
+        "enemyType": "runner",
+        "intervalSec": 0.6,
+        "hp": 18,
+        "speed": 1.5,
+        "rewardGold": 5
+      },
+      "hpPerWave": 12,
+      "tower": {
+        "range": 2.7,
+        "damage": 8,
+        "cooldownSec": 0.32,
+        "projectileTravelSec": 0.12,
+        "upgrades": [
+          {
+            "cost": 35,
+            "range": 3.4,
+            "damage": 17,
+            "cooldownSec": 0.22,
+            "projectileTravelSec": 0.12
+          },
+          {
+            "cost": 55,
+            "range": 4,
+            "damage": 24,
+            "cooldownSec": 0.2,
+            "projectileTravelSec": 0.09
+          }
+        ]
+      }
+    },
+    "playtest": "Use ordered input cases with expect.phase = playing, won, then playing after restart. After placement and upgrade assert towerLevel increases from 1 while coins decrease. At victory assert wave > 0, remaining = 0, kills > 0, baseHP > 0. Retry resets towerLevel and wave to 0. Expose these canonical fields through window.__gameReview() even if the simulation uses other names.",
+    "adapter": "Call action(\"place\", slotIndex), action(\"upgrade\", slotIndex), action(\"wave\") and step(seconds). Render state.enemies, towers and shots. The SDK handles movement, impacts, income and leaks."
   },
   "miniatureWorld": {
     "objective": "Explore a miniature landscape, activate three landmarks and return to the gate.",
-    "controls": ["move", "orbit", "interact"],
-    "checks": ["camera clears obstacles", "landmarks count once", "gate requires all landmarks"],
-    "rules": {"metresPerTile":1,"landmarks":[[2,3],[8,4],[6,9]],"gate":[0,0],"radius":1.25}
+    "controls": [
+      "move",
+      "orbit",
+      "interact",
+      "restart"
+    ],
+    "checks": [
+      "camera clears obstacles",
+      "landmarks count once",
+      "gate requires all landmarks"
+    ],
+    "rules": {
+      "metresPerTile": 1,
+      "landmarks": [
+        [2, 3],
+        [8, 4],
+        [6, 9]
+      ],
+      "gate": [0, 0],
+      "radius": 1.25,
+      "size": 12,
+      "obstacles": [
+        [0, 3, 0.8],
+        [5, 1.5, 1],
+        [10, 8, 0.5]
+      ],
+      "cameraDistance": 5,
+      "clearance": 0.3
+    },
+    "playtest": "Use ordered input cases with expect.phase = playing, won, then playing after restart. During exploration assert at least two different playerX/playerZ positions and yaw values and an increase in collected. At the gate assert gateOpen = true and collected > 0. Retry resets collected to 0. Expose these canonical fields through window.__gameReview() even if the simulation uses other names.",
+    "adapter": "Pass absolute ground coordinates to action(\"move\", x, z), yaw radians to action(\"orbit\", yaw), then action(\"interact\") at a landmark or gate. Apply state.cameraDistance to the orbit arm."
   },
   "cardPuzzle": {
     "objective": "Find matching pairs within a limited number of turns.",
-    "controls": ["reveal", "restart"],
-    "checks": ["ignore second click on same card", "lock resolved pairs", "last turn can win"],
-    "rules": {"deck":[1,3,2,4,2,1,4,3],"turns":10}
+    "controls": [
+      "reveal",
+      "restart"
+    ],
+    "checks": [
+      "ignore second click on same card",
+      "lock resolved pairs",
+      "last turn can win"
+    ],
+    "rules": {
+      "deck": [
+        1,
+        3,
+        2,
+        4,
+        2,
+        1,
+        4,
+        3
+      ],
+      "turns": 10,
+      "mismatchSeconds": 0.45
+    },
+    "playtest": "Use ordered input cases with expect.phase = playing, won, then playing after restart. Reveal a first card and assert first (zero-based index), matched = 0 and turns. At victory assert matched > 0 and fewer turns left. Retry resets matched to 0, first to null and restores turns. Expose these canonical fields through window.__gameReview() even if the simulation uses other names.",
+    "adapter": "Call action(\"reveal\", index) with a zero-based index. Keep state.first and state.second visible while the mismatch timer clears via step(seconds). Keep matched indices in state.used face up."
   },
   "actionRoguelike": {
     "objective": "Survive a timed arena and defeat an elite after selecting an upgrade.",
-    "controls": ["move", "dodge", "attack", "upgrade"],
-    "checks": ["invulnerability ends", "hit once per attack", "upgrades stack predictably", "defeat resets run"],
-    "rules": {"hp":100,"eliteHP":120,"duration":60,"damage":15,"dodgeSeconds":0.3}
+    "controls": [
+      "move",
+      "dodge",
+      "attack",
+      "upgrade",
+      "restart"
+    ],
+    "checks": [
+      "invulnerability ends",
+      "hit once per attack",
+      "enemy recoils and counters",
+      "upgrades stack predictably",
+      "defeat resets run"
+    ],
+    "rules": {
+      "hp": 100,
+      "eliteHP": 120,
+      "duration": 12,
+      "damage": 15,
+      "dodgeSeconds": 0.3,
+      "size": 16,
+      "spawnDistance": 1.5,
+      "scoutHP": 40,
+      "startingUpgrades": 2,
+      "damagePerUpgrade": 5,
+      "maxUpgrades": 5,
+      "attackCooldown": 0.25,
+      "dodgeCooldown": 1,
+      "range": 2.75,
+      "knockback": 0.16,
+      "stagger": 0.28,
+      "contactRange": 1.2,
+      "contactDamage": 10,
+      "windup": 0.5,
+      "scoutRecovery": 7,
+      "eliteRecovery": 1.2,
+      "pursuitSpeed": 1.8,
+      "respawnSeconds": 1
+    },
+    "playtest": "Use ordered input cases with expect.phase = playing, won, then playing after restart. Assert enemyHP decreases as staggers increases (or capture enemyMode = stagger). Record counterattacks at that hit and its increase on recovery. Assert damage increases on upgrade. Win with hp > 0 and enemyHP = 0. Retry resets hits to 0 and restores hp. Expose these canonical fields through window.__gameReview() even if the simulation uses other names.",
+    "adapter": "Use action(\"move\", x, z) with absolute ground coordinates. Call step(seconds) every frame. Render playerX/playerZ, enemyX/enemyZ and enemyMode. The adversary pursues, telegraphs, strikes and recovers automatically."
   },
   "isometricStrategy": {
     "objective": "Connect three settlements before the supply limit expires.",
-    "controls": ["pick tile", "build", "end turn"],
-    "checks": ["pick at two zoom levels", "sort crossing units", "reject invalid neighbors", "deduct supply once"],
-    "rules": {"size":8,"supply":16,"start":[0,0],"settlements":[[2,1],[4,3],[6,6]]}
+    "controls": [
+      "pick",
+      "zoom",
+      "build",
+      "endTurn",
+      "restart"
+    ],
+    "checks": [
+      "pick at two zoom levels",
+      "sort crossing units",
+      "reject invalid neighbors",
+      "deduct supply once"
+    ],
+    "rules": {
+      "size": 8,
+      "supply": 16,
+      "start": [0, 0],
+      "settlements": [
+        [2, 1],
+        [4, 3],
+        [6, 6]
+      ],
+      "blocked": [
+        [0, 2],
+        [2, 4]
+      ],
+      "elevations": [
+        [1, 1, 1],
+        [1, 2, 1],
+        [6, 1, 2]
+      ],
+      "tileWidth": 96,
+      "tileHeight": 48,
+      "maxClimb": 1
+    },
+    "playtest": "Use ordered input cases with expect.phase = playing, won, then playing after restart. Pick the same selected = [x,z] at two different zoom values. Assert builtCount increases as supply falls. At victory assert connected > 0. Retry resets builtCount and connected to 0. Expose these canonical fields through window.__gameReview() even if the simulation uses other names.",
+    "adapter": "Project with level.project(x, z). Pass screen offsets from the map origin to action(\"pick\", dx, dy), call action(\"build\") to use the selected tile and use action(\"zoom\", scale) for both drawing and picking. Draw actors via level.depthOrder(actors)."
   }
 }

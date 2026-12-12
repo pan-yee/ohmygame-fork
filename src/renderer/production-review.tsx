@@ -8,7 +8,16 @@ type Review = {
   reason?: string;
   reviewSha256?: string;
   buildId?: string;
-  views?: { width: number; height: number; p95: number; cases: number; canvasCoverage?: number }[];
+  pipeline?: string;
+  views?: {
+    width: number;
+    height: number;
+    p95: number;
+    p99?: number;
+    cases: number;
+    canvasCoverage?: number;
+    gameAudio?: boolean;
+  }[];
 };
 
 export function ProductionReview({
@@ -68,7 +77,15 @@ export function ProductionReview({
       setReview(
         await request<Review>(
           url + (approve ? "/approve" : ""),
-          approve ? { method: "POST", body: JSON.stringify({ score: 10, digest: review?.reviewSha256 }) } : {},
+          approve
+            ? {
+                method: "POST",
+                body: JSON.stringify({
+                  score: 10,
+                  digest: review?.reviewSha256,
+                }),
+              }
+            : {},
         ),
       );
     } catch (e) {
@@ -90,14 +107,35 @@ export function ProductionReview({
         }}
         title={t("production.title")}
         size="lg"
-        description={review?.status === "approved" ? t("production.approved") : t("production.help")}
+        description={
+          review?.status === "approved"
+            ? t("production.approved")
+            : t("production.help")
+        }
         footer={
           <>
             <Button disabled={busy} onClick={() => void load()}>
               {t("production.refresh")}
             </Button>
+            {review?.status === "blocked" && onAskAgent && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setOpen(false);
+                  onAskAgent(
+                    "Read design/production.md and review/status.json. Fix the failing gameplay or assets in this build. Rebuild and verify within the remaining repair attempts. If blocked, explain the blocker and stop. Do not reset the counter, launch paid tasks, approve or publish.",
+                  );
+                }}
+              >
+                {t("production.repair")}
+              </Button>
+            )}
             {review?.status === "ready" && (
-              <Button variant="primary" disabled={busy || media.length !== 4} onClick={() => void load(true)}>
+              <Button
+                variant="primary"
+                disabled={busy || media.length !== 4}
+                onClick={() => void load(true)}
+              >
                 {t("production.approve")}
               </Button>
             )}
@@ -109,7 +147,7 @@ export function ProductionReview({
                   onAskAgent(
                     "Run check_first_level with expansionBuildId " +
                       review.buildId +
-                      ". Only after approved-for-expansion, plan the next level using the reviewed baseline. Preserve level 01 and its evidence.",
+                      ". Only after approved-for-expansion, plan the next level following design/production.md. Preserve the approved first-level rules and cases. Verify every level and request a new decision on the complete package.",
                   );
                 }}
               >
@@ -120,18 +158,36 @@ export function ProductionReview({
         }
       >
         {busy && <p>{t("production.loading")}</p>}
-        {(error || review?.reason) && <p role="alert">{error || review?.reason}</p>}
+        {(error || review?.reason) && (
+          <p role="alert">{error || review?.reason}</p>
+        )}
         {review?.buildId && (
           <p>
             {review.buildId} ·{" "}
             {review.views
-              ?.map((v) => v.width + " × " + v.height + " · p95 " + v.p95.toFixed(1) + " ms")
+              ?.map(
+                (v) =>
+                  v.width +
+                  " × " +
+                  v.height +
+                  " · p95 " +
+                  v.p95.toFixed(1) +
+                  " ms" +
+                  (v.p99 ? " · p99 " + v.p99.toFixed(1) + " ms" : ""),
+              )
               .join(" / ")}
           </p>
         )}
-        {review?.views?.some((v) => v.canvasCoverage && v.canvasCoverage < 0.4) && (
-          <p role="alert">{t("production.coverage")}</p>
+        {review?.views && <p>{t("production.emulated")}</p>}
+        {review?.views?.[0]?.gameAudio === false && (
+          <p role="alert">{t("production.noAudio")}</p>
         )}
+        {review?.views?.some(
+          (v) =>
+            v.canvasCoverage != null &&
+            (v.canvasCoverage > 0 || review.pipeline === "3d") &&
+            v.canvasCoverage < 0.4,
+        ) && <p role="alert">{t("production.coverage")}</p>}
         {media.length === 4 && (
           <div
             style={{
@@ -155,7 +211,12 @@ export function ProductionReview({
                 alt={t("production.title") + " " + (i + 1)}
               />
             ))}
-            <video controls width="100%" style={{ gridColumn: "1 / 3", maxHeight: "29vh" }} src={media[3]} />
+            <video
+              controls
+              width="100%"
+              style={{ gridColumn: "1 / 3", maxHeight: "29vh" }}
+              src={media[3]}
+            />
           </div>
         )}
       </Dialog>

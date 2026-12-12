@@ -662,6 +662,7 @@ export function createApp(options: AppOptions = {}) {
   const building = new Set<string>();
   const artifacts = new ArtifactBuilder({
     dataDirectory,
+    approvedBuild: production.approvedBuild,
     account: publishedGameAccount(process.env.OHMYGAME_ACCOUNT_ISSUER ?? options.publishApiUrl ?? process.env.CLOUD_API_URL ?? process.env.PUBLISH_API_URL),
     gameServiceUrl: publishedGameService(gameServiceUrlFor(process.env, options.publishApiUrl ?? process.env.CLOUD_API_URL ?? process.env.PUBLISH_API_URL)),
   });
@@ -1415,7 +1416,7 @@ export function createApp(options: AppOptions = {}) {
       skillDirectories: [...pluginSkillFolders(pluginSkills), ...ownSkills],
       instructions: appendSystemPromptForProject({ ...project, pluginInstructions: await pluginServices.instructions(project.workspacePath), userInstructions: await agentInstructions.get() }).join("\n\n"),
       snapshotBeforeMessage: () => snapshotWorkspace(project),
-      turnNotice: () => readWorkspaceNotice(project),
+      turnNotice: async () => [await readWorkspaceNotice(project), await production.turnNotice(project)].filter(Boolean).join("\n") || undefined,
       requestUserInput: (input, { callId, signal, ...options }) => agents.askQuestionnaire(project.id, conversation.summary.id, callId, input, signal, { persist: true, ...options }),
       requestApproval: (details, toolCallId, signal) => agents.askApproval(project.id, conversation.summary.id, toolCallId, details, signal),
       onNativeActivity: (activity) => events.publish(project.id, "agent.nativeActivity.changed", { activity }, { conversationId: conversation.summary.id }),
@@ -5767,7 +5768,7 @@ export function createApp(options: AppOptions = {}) {
     const project = projects.get(request.params.projectId);
     if (!project) return reply.code(404).send({ error: "Project not found" });
     try {
-      return await publishContents(project);
+      return await publishContents(project, !!(await production.managed(project)));
     } catch (cause) {
       if (cause instanceof PublishError) return reply.code(409).send({ error: cause.message });
       throw cause;

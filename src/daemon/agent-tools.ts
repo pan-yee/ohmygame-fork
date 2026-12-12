@@ -230,10 +230,12 @@ export function createAgentTools(
     }, { additionalProperties: false }),
     execute: async (_toolCallId, { expansionBuildId }, signal) => {
       signal?.throwIfAborted();
-      const review = await checkFirstLevel(project.workspacePath, expansionBuildId);
-      if (expansionBuildId) {
-        await routeProduction("", path.dirname(projects.storage)).requireApproval(project);
+      const routes = routeProduction("", path.dirname(projects.storage));
+      if (await routes.managed(project)) {
+        if (expansionBuildId) await routes.requireApproval(project);
+        else await routes.inspect(project);
       }
+      const review = await checkFirstLevel(project.workspacePath, expansionBuildId);
       return { content: [{ type: "text" as const, text: JSON.stringify(review) }], details: review };
     },
   }), defineTool({

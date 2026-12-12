@@ -56,7 +56,8 @@ function routePrompt({ genre, rendering, engine }: RouteChoices, idea: string): 
     idea,
     "",
     "Read design/level-blueprint.json, data/level-01.json and starter/mechanics.mjs first. Adapt the proposed mechanics to the user's idea. Use local assets or existing subscription tools only. No paid APIs.",
-    "Follow design/production.md. Build only level-01. Run the blueprint verify command after building dist. Read review/status.json on failure, fix the cause and retry up to three times. Never bypass a failed check or self-approve. Present the package and evidence and wait for explicit approval.",
+    "Follow design/production.md. Build only level-01. Check routeSupport and implement a real graphics adapter if needed. Convert blueprint.playtest and previousBenchmark.regressionChecks into desktop and touch cases. Record structured observations and all blockers.",
+    "Run the blueprint verify command after building dist. Read review/status.json on failure, fix the cause and retry up to three times within this task. Never bypass a failed check or self-approve. Run check_first_level and present the package and evidence for explicit approval.",
   ].join("\n");
 }
 
@@ -382,7 +383,11 @@ function NewGameDialog({
               disabled={sending} options={gameRoutes.renderingModes.map((value) => ({ value, label: value }))}
               onChange={(value) => onRoute({ ...route, rendering: value })} />}
           </Field>
-          <Field label={t("newGame.route.engine")}>
+          <Field label={t("newGame.route.engine")}
+            hint={rendering === "3D" && !["Three.js", "Babylon.js", "React Three Fiber"].includes(engine)
+              ? t("newGame.route.adapter")
+              : rendering === gameRoutes.presets[genre].rendering && engine === gameRoutes.presets[genre].engine
+                ? t("newGame.route.recommended") : t("newGame.route.custom")}>
             {({ id }) => <Select<string> id={id} label={t("newGame.route.engine")} value={engine}
               disabled={sending} options={gameRoutes.engines.map((value) => ({ value, label: value }))}
               onChange={(value) => onRoute({ ...route, engine: value })} />}

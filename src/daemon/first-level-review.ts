@@ -48,6 +48,12 @@ export async function checkFirstLevel(workspace: string, expansionBuildId?: stri
   const requirements = pipelineChecks.get(pipeline);
   if (!requirements) throw new Error("Review pipeline must be 2d, 2.5d or 3d.");
   const pending = [...stages, ...requirements.checks].filter(stage => review.checks?.[stage] !== "passed");
+  if (review.managedVersion === 2 && pipeline === "3d") {
+    for (const key of ["cameraCollision", "lighting", "materials", "audioAndFeedback"])
+      if (review.checks?.[key] !== "passed") pending.push(key);
+    if (!review.evidence?.viewportComparison || !review.evidence?.spatialReport)
+      throw new Error("Managed 3D review requires viewport and spatial evidence.");
+  }
   if (pending.length) throw new Error(`Review checks not passed: ${pending.join(", ")}`);
   if (!Array.isArray(review.blockers) || review.blockers.length > 0)
     throw new Error("Resolve all recorded blockers before requesting approval.");

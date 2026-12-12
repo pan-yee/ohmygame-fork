@@ -21,6 +21,7 @@ import { isMultiplayerManifestConfig, isRecord, sameMultiplayerConfig, type Mult
 import { isGameAccountConfig, type GameAccountConfig } from "@ohmygame/game-sdk/account-protocol";
 import { compressArchiveFile } from "../archive-compression.js";
 import { PublishMediaOptimizer } from "./media.js";
+import { reviewedSource, verifyPublishedZip, type ReviewedBuild } from "./reviewed-source.js";
 import { isDesignCanvasFile } from "../canvas-files.js";
 
 interface PackageJson {
@@ -39,6 +40,7 @@ export class PublishError extends Error {
 }
 
 export interface ArtifactBuilderOptions {
+  approvedBuild?: (project: ProjectState) => Promise<ReviewedBuild | undefined>;
   /** The daemon owns this profile. Standalone builders use the system temp directory. */
   dataDirectory?: string;
   /**
@@ -73,6 +75,7 @@ export interface PreparedArtifact {
 }
 
 export class ArtifactBuilder {
+  readonly #approvedBuild?: ArtifactBuilderOptions["approvedBuild"];
   readonly #running = new Map<string, ChildProcess>();
   readonly #dataDirectory?: string;
   readonly #account?: GameAccountConfig;
@@ -83,6 +86,7 @@ export class ArtifactBuilder {
     if (options.gameServiceUrl && !isCloudConfig({ serverUrl: options.gameServiceUrl, gameId: "check" }))
       throw new Error("The game service must be an HTTPS origin.");
     this.#account = options.account;
+    this.#approvedBuild = options.approvedBuild;
     this.#dataDirectory = options.dataDirectory;
     this.#gameServiceUrl = options.gameServiceUrl;
   }
@@ -159,11 +163,16 @@ export class ArtifactBuilder {
       await media?.close();
     };
     try {
-      const workspacePath = isWebRuntimeProjectType(project.type)
+      const reviewed = await this.#approvedBuild?.(project);
+      if (!this.#approvedBuild && await exists(path.join(project.workspacePath, "design/first-level-review.json"))) {
+        const report = await readOptionalManifest(project.workspacePath, "design/first-level-review.json");
+        if (report.managedVersion) throw new PublishError("Use the managed game's approval service to package this build.");
+      }
+      const workspacePath = reviewed ? await reviewedSource(reviewed, temporaries) : isWebRuntimeProjectType(project.type)
         ? await publishStartupDirectory(project)
         : project.workspacePath;
       const declared = (await readOptionalManifest(workspacePath, "multiplayer.json")).multiplayer;
-      const source = await prepareSource(workspacePath, (child) => this.#running.set(project.id, child), project);
+      const source = reviewed ? workspacePath : await prepareSource(workspacePath, (child) => this.#running.set(project.id, child), project);
       const updates: Record<string, unknown> = {};
       // A game set up for multiplayer in OhMyGame declares its local deployment; publishing
       // registers the same rooms with OhMyGame's game service once the game has its ID.
@@ -204,8 +213,19 @@ export class ArtifactBuilder {
         return packaged;
       };
       return {
-        package: async (gameId?: string, publication?: { accessToken?: string }) =>
-          createGameArchive(await folder(gameId, publication), this.#dataDirectory, cover, maxBytes, media),
+        package: async (gameId?: string, publication?: { accessToken?: string }) => {
+          const final = await folder(gameId, publication);
+          if (!reviewed) return createGameArchive(final, this.#dataDirectory, cover, maxBytes, media);
+          const injected = final === built ? undefined : await readFile(path.join(final, "manifest.json"));
+          const archive = await createGameArchive(final, this.#dataDirectory, cover, maxBytes);
+          try {
+            await verifyPublishedZip(reviewed, archive.file, temporaries, cover, injected);
+            return archive;
+          } catch (cause) {
+            await archive.dispose();
+            throw cause;
+          }
+        },
         folder: () => folder(),
         dispose,
       };
@@ -474,15 +494,15 @@ const PUBLISH_CONTENTS_LISTED = 8;
  * publishes, or the last build of a game with a build script. Sizes are
  * before packing and before publishing's lossless media optimization.
  */
-export async function publishContents(project: ProjectState): Promise<PublishContents> {
+export async function publishContents(project: ProjectState, managed = false): Promise<PublishContents> {
   assertBuildable(project);
   const pending: PublishContents = { source: "pending", bytes: 0, files: 0, folders: [], largest: [] };
   let root: string;
   let files: string[];
   let source: PublishContents["source"] = "files";
   try {
-    root = await publishStartupDirectory(project);
-    if (await readPackageJson(root)) {
+    root = managed ? path.join(project.workspacePath, "dist") : await publishStartupDirectory(project);
+    if (!managed && await readPackageJson(root)) {
       const output = await findBuildOutput(root);
       if (!output) return pending;
       root = output;

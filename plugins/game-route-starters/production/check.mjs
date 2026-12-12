@@ -1,12 +1,25 @@
-import { readFile, writeFile, readdir, lstat, mkdtemp, mkdir, rename, rm, cp } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  readdir,
+  lstat,
+  mkdtemp,
+  mkdir,
+  rename,
+  rm,
+  cp,
+} from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, existsSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ZipFile } from "yazl";
 import electron from "electron";
+import { auditAssets } from "./asset-audit.mjs";
+import { assertGameplay } from "./gameplay-contract.mjs";
+import { productionPlan } from "../../../src/daemon/production-plan.ts";
 import ffmpeg from "ffmpeg-static";
 import { checkFirstLevel } from "../../../src/daemon/first-level-review.ts";
 
@@ -14,7 +27,8 @@ const root = path.resolve(process.argv[2] || ".");
 const temp = await mkdtemp(path.join(tmpdir(), "route-play-"));
 const source = path.join(temp, "dist");
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const json = async (file) => JSON.parse(await readFile(path.join(root, file), "utf8"));
+const json = async (file) =>
+  JSON.parse(await readFile(path.join(root, file), "utf8"));
 const save = async (file, value) => {
   const target = path.join(root, file);
   const stage = target + "." + randomUUID();
@@ -25,12 +39,20 @@ const files = Object.create(null);
 let bytes = 0;
 const archive = new ZipFile();
 async function collect(dir, prefix = "") {
-  if (!(await lstat(dir)).isDirectory()) throw Error("Expected a local dist directory");
+  if (!(await lstat(dir)).isDirectory())
+    throw Error("Expected a local dist directory");
   for (const item of await readdir(dir, { withFileTypes: true })) {
     const file = path.join(dir, item.name),
       rel = prefix + item.name;
-    if (item.name.startsWith(".") || /\.(pem|key|env|map)$/i.test(item.name))
+    if (
+      /^(?:\.|design$|review$|starter$|node_modules$|art-src$)/i.test(
+        item.name,
+      ) ||
+      /\.(pem|key|env|map|zip)$/i.test(item.name)
+    )
       throw Error("Remove private or source files from dist");
+    if (item.name === "AGENTS.md" || item.name === "package.json")
+      throw Error("Keep source and dependency manifests outside dist");
     if (item.isDirectory()) {
       await collect(file, rel + "/");
       continue;
@@ -47,76 +69,83 @@ async function collect(dir, prefix = "") {
 }
 
 const feedback = [
-  [/frame budget/i, "profile-frame-time"],
+  [/frame budget|frame time/i, "profile-frame-time"],
   [/blank frame/i, "check-camera-and-loading"],
-  [/expect|assert|state|input/i, "verify-gameplay-state"],
+  [/expect|assert|state|input|gameplay/i, "verify-gameplay-state"],
   [/GLB|asset|budget/i, "audit-asset-budget"],
-  [/visualChecks|detail/i, "complete-visual-review"],
+  [/visualChecks|detail|blockers/i, "complete-visual-review"],
 ];
-async function verify(lessons) {
-  const bp = await json("design/level-blueprint.json"),
-    plan = await json("design/playtest.json");
-  if (bp.levels?.length !== 1 || bp.levels[0] !== "level-01")
-    throw Error("Only level-01 may enter first review");
-  const extra = {
-    "2d": ["spriteReadability", "inputAndScaling", "audioAndFeedback"],
-    "2.5d": ["projectionAndPicking", "depthAndOcclusion", "elevationAndCollision", "audioAndFeedback"],
-    "3d": ["cameraCollision", "lighting", "materials", "audioAndFeedback"],
-  }[bp.pipeline];
-  const checks = ["artDirection", "graybox", "assets", "lookDevelopment", ...extra];
-  for (const key of checks)
-    if (typeof plan.visualChecks?.[key] !== "string" || plan.visualChecks[key].trim().length < 8)
-      throw Error("Record observed results in visualChecks." + key);
-  if (!Array.isArray(plan.cases) || plan.cases.length < 3 || plan.cases.length > 30)
-    throw Error("Supply 3–30 real-input cases with state assertions");
-  if (!plan.cases.some((c) => c.detail === true)) throw Error("Mark a real detail view case with detail=true");
+async function verify(lessons, fixes) {
+  const { bp, plan, checks, levels, inputs, base } = await productionPlan(root);
+  for (const id of levels) {
+    assertGameplay(
+      bp.genre,
+      plan.cases.filter((c) => (c.level ?? "level-01") === id),
+    );
+  }
   await collect(path.join(root, "dist"));
   if (!files["index.html"]) throw Error("Missing dist/index.html");
-  if (!Array.isArray(plan.assets) || !plan.assets.length || plan.assets.some((file) => !files[file]))
+  if (
+    !Array.isArray(plan.assets) ||
+    !plan.assets.length ||
+    plan.assets.some((f) => typeof f !== "string" || !files[f])
+  )
     throw Error("Inventory must list actual files in dist");
-  for (const f of Object.keys(files).filter((f) => /\.glb$/i.test(f))) {
-    const glb = await readFile(path.join(source, f));
-    if (glb.toString("ascii", 0, 4) !== "glTF") throw Error("Invalid GLB " + f);
-    const meta = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
-    const parts = meta.meshes.flatMap((m) => m.primitives);
-    const tris = parts.reduce((n, p) => n + meta.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
-    if (
-      tris > 50000 ||
-      !parts.every(
-        (p) => p.material != null && (p.attributes.COLOR_0 != null || p.attributes.TEXCOORD_0 != null),
-      )
-    )
-      throw Error("Check triangle budget, material and AO or UVs for " + f);
-  }
+  const art = await auditAssets(source, files, bp, plan);
   const pack = path.join(temp, "level-01.zip");
   archive.end();
   await pipeline(archive.outputStream, createWriteStream(pack));
-  await writeFile(path.join(temp, "cases.json"), JSON.stringify(plan.cases));
+  await writeFile(
+    path.join(temp, "cases.json"),
+    JSON.stringify({
+      cases: plan.cases,
+      pipeline: bp.pipeline,
+      genre: bp.genre,
+      engine: bp.engine,
+      profileMs: plan.profileMs,
+      orientation: plan.orientation,
+    }),
+  );
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   execFileSync(electron, [path.join(import.meta.dirname, "play.cjs"), temp], {
-    timeout: 95000,
+    timeout: 285000,
     windowsHide: true,
     env,
     stdio: "inherit",
   });
-  const failure = await readFile(path.join(temp, "failure.txt"), "utf8").catch(() => null);
+  const failure = await readFile(path.join(temp, "failure.txt"), "utf8").catch(
+    () => null,
+  );
   if (failure) throw Error(failure);
-  const views = JSON.parse(await readFile(path.join(temp, "results.json"), "utf8"));
+  const views = JSON.parse(
+    await readFile(path.join(temp, "results.json"), "utf8"),
+  );
   execFileSync(
     ffmpeg,
     [
       "-loglevel",
       "error",
       "-framerate",
-      "4",
+      "12",
       "-i",
-      path.join(temp, "frame-%03d.png"),
+      path.join(temp, "frame-%03d.jpg"),
+      ...(existsSync(path.join(temp, "gameplay.webm"))
+        ? [
+            "-i",
+            path.join(temp, "gameplay.webm"),
+            "-c:a",
+            "aac",
+            "-af",
+            "apad",
+            "-shortest",
+          ]
+        : []),
       "-pix_fmt",
       "yuv420p",
       path.join(temp, "gameplay.mp4"),
     ],
-    { windowsHide: true, timeout: 30000 },
+    { windowsHide: true, timeout: 75000 },
   );
   const evidence = {
     overview: "review/overview.png",
@@ -128,64 +157,216 @@ async function verify(lessons) {
     viewportComparison: "review/phone.png",
     spatialReport: "review/spatial.json",
   };
-  for (const name of ["level-01.zip", "overview.png", "closeup.png", "phone.png", "gameplay.mp4"]) {
+  for (const name of [
+    "level-01.zip",
+    "overview.png",
+    "closeup.png",
+    "phone.png",
+    "gameplay.mp4",
+  ]) {
     const target = path.join(root, "review", name);
     const stage = target + "." + randomUUID();
-    await cp(path.join(temp, name), stage, { errorOnExist: true, force: false });
+    await cp(path.join(temp, name), stage, {
+      errorOnExist: true,
+      force: false,
+    });
     await rename(stage, target);
   }
   const build = sha(await readFile(pack));
-  await save(evidence.assetReport, { bytes, assets: plan.assets, visualChecks: plan.visualChecks });
-  const inputs = {};
-  for (const name of ["design/level-blueprint.json", "design/playtest.json", "data/level-01.json"])
-    inputs[name] = sha(await readFile(path.join(root, name)));
-  await save(evidence.performanceReport, { build, views, files, inputs, lessons });
+  await save(evidence.assetReport, {
+    bytes,
+    assets: plan.assets,
+    visualChecks: plan.visualChecks,
+    art,
+  });
+  await save(evidence.performanceReport, {
+    version: 2,
+    build,
+    views,
+    files,
+    inputs,
+    lessons,
+    fixes,
+    base,
+    levels,
+  });
   await save(evidence.playtestReport, { cases: plan.cases, views });
-  await save(evidence.spatialReport, { observations: plan.visualChecks, viewports: views.map((v) => v.width) });
+  await save(evidence.spatialReport, {
+    observations: plan.visualChecks,
+    viewports: views.map((v) => v.width),
+  });
   await save("design/first-level-review.json", {
     schemaVersion: 1,
     buildArtifact: "review/level-01.zip",
     buildId: build.slice(0, 16),
-    sliceId: "level-01",
+    managedVersion: 2,
+    sliceId: levels.at(-1),
     pipeline: bp.pipeline,
-    target: { engine: bp.engine, renderer: bp.rendering, device: "Desktop and phone viewport emulation" },
+    target: {
+      engine: bp.engine,
+      renderer: bp.rendering,
+      device: "Desktop and emulated touch viewport",
+    },
     checks: Object.fromEntries(
-      [...checks, "performance", "gameplay", "packagedBuild"].map((k) => [k, "passed"]),
+      [...checks, "performance", "gameplay", "packagedBuild"].map((k) => [
+        k,
+        "passed",
+      ]),
     ),
-    blockers: [],
+    blockers: plan.blockers,
     evidence,
   });
   console.log(await checkFirstLevel(root));
 }
 
+// Only changed code, rules or test input consumes a repair. The lock protects manual and daemon runs alike.
+async function fingerprint() {
+  const hashes = Object.fromEntries(
+    ["graphics", "logic", "rules", "playtest", "blueprint", "package"].map(
+      (k) => [k, createHash("sha256")],
+    ),
+  );
+  let budget = 36 * 1024 * 1024;
+  async function scan(name) {
+    const target = path.join(root, name);
+    const info = await lstat(target).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+    if (info?.isDirectory()) {
+      for (const child of (await readdir(target)).sort())
+        await scan(name + "/" + child);
+    } else {
+      const kind = name.startsWith("data/")
+        ? "rules"
+        : name === "design/playtest.json"
+          ? "playtest"
+          : name === "design/level-blueprint.json"
+            ? "blueprint"
+            : /\.(glb|webp|jpe?g|png|svg|avif|gif)$/i.test(name)
+              ? "graphics"
+              : /\.(m?js|html|wasm)$/i.test(name)
+                ? "logic"
+                : "package";
+      const hash = hashes[kind];
+      hash.update(JSON.stringify([name, info?.size]));
+      if (info?.isFile() && (budget -= info.size) >= 0)
+        hash.update(sha(await readFile(target)));
+    }
+  }
+  for (const name of [
+    "design/level-blueprint.json",
+    "design/playtest.json",
+    "data",
+    "dist",
+  ])
+    await scan(name);
+  return Object.fromEntries(
+    Object.entries(hashes).map(([k, h]) => [k, h.digest("hex")]),
+  );
+}
+
+const lock = path.join(root, "review/verify.lock");
+let owned = false;
 try {
   await mkdir(path.join(root, "review"), { recursive: true });
-  for (const d of ["design", "review"])
-    if (!(await lstat(path.join(root, d))).isDirectory()) throw Error("Expected real directories");
+  for (const d of ["design", "review", "data"])
+    if (!(await lstat(path.join(root, d))).isDirectory())
+      throw Error("Expected real project directories");
+  const existing = await lstat(lock).catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+  });
+  if (existing) {
+    if (!existing.isFile() || Date.now() - existing.mtimeMs < 420000)
+      throw Error("Playtest already running");
+    await rm(lock);
+  }
+  await writeFile(lock, String(process.pid), { flag: "wx" });
+  owned = true;
   const state = await json("review/status.json").catch((e) => {
     if (e.code !== "ENOENT") throw e;
     return { attempt: 0 };
   });
+  // compat: unversioned fork status before v2, remove after migration of pre-beta.6 projects.
+  if (
+    (state.version !== undefined && state.version !== 2) ||
+    !Number.isInteger(state.attempt) ||
+    state.attempt < 0 ||
+    state.attempt > 4 ||
+    (state.phase &&
+      !["testing", "review", "repair", "blocked"].includes(state.phase))
+  )
+    throw Error(
+      "Cannot read saved verification status. Preserve it for inspection.",
+    );
   const reset = process.argv.includes("--reset");
-  if (!reset && (!Number.isInteger(state.attempt) || state.attempt < 0)) throw Error("Invalid attempt counter");
-  const attempt = reset ? 1 : state.attempt + 1;
+  if (!reset && state.phase === "blocked")
+    throw Error("Three repairs exhausted. Review the blocker before --reset.");
+  const parts = await fingerprint();
+  const candidate = sha(JSON.stringify(parts));
+  const previous = reset ? [] : (state.failures ?? []);
+  const repeated =
+    previous.some((f) => f.candidate === candidate) ||
+    (state.phase === "testing" && state.candidate === candidate);
+  const attempt = reset
+    ? 1
+    : Math.max(
+        1,
+        state.attempt + (repeated || state.phase === "testing" ? 0 : 1),
+      );
   const lessons = new Set(reset ? [] : (state.lessons ?? []));
-  if (attempt > 4) throw Error("Initial check and three repairs exhausted. Review the blocker before --reset.");
-  await save("review/status.json", { phase: "testing", attempt, lessons: [...lessons] });
+  const pending = {
+    version: 2,
+    attempt,
+    candidate,
+    failures: previous,
+    lessons: [...lessons],
+  };
+  await save("review/status.json", {
+    ...pending,
+    phase: "testing",
+    startedAt: Date.now(),
+  });
   try {
-    await verify([...lessons]);
-    await save("review/status.json", { phase: "review", attempt: 0 });
-  } catch (error) {
-    const reason = await readFile(path.join(temp, "failure.txt"), "utf8").catch(() => String(error.message));
-    lessons.add(feedback.find(([pattern]) => pattern.test(reason))?.[1] ?? "inspect-build");
+    await verify(
+      [...lessons],
+      previous.map(({ candidate, category, parts: before }) => ({
+        candidate,
+        category,
+        changed: Object.keys(parts).filter(
+          (k) => before && before[k] !== parts[k],
+        ),
+      })),
+    );
     await save("review/status.json", {
+      version: 2,
+      phase: "review",
+      attempt: 0,
+      candidate,
+    });
+  } catch (error) {
+    const reason = (
+      await readFile(path.join(temp, "failure.txt"), "utf8").catch(() =>
+        String(error.message),
+      )
+    ).slice(0, 1200);
+    const category =
+      feedback.find(([pattern]) => pattern.test(reason))?.[1] ??
+      "inspect-build";
+    lessons.add(category);
+    const failures = [
+      ...previous.filter((f) => f.candidate !== candidate),
+      { candidate, category, reason, parts },
+    ].slice(-4);
+    await save("review/status.json", {
+      ...pending,
       phase: attempt >= 4 ? "blocked" : "repair",
-      attempt,
+      reason,
+      failures,
       lessons: [...lessons],
-      reason: reason.slice(0, 1200),
     });
     throw error;
   }
 } finally {
+  if (owned) await rm(lock, { force: true });
   await rm(temp, { recursive: true, force: true });
 }

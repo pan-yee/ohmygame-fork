@@ -86,6 +86,11 @@ jobs:
         env:
           OHMYGAME_GAMEPLAY_REPORT: gameplay-regression
         run: node scripts/test-web-game-runtime.mjs --gameplay-only
+      - name: Check production art, touch input, approval, expansion and final archive
+        run: |
+          node --test plugins/game-route-starters/production/asset-audit.test.mjs
+          node scripts/test-production-play.mjs
+          node --import tsx scripts/test-production-route.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

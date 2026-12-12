@@ -1,10 +1,12 @@
 """Blender 4.5 local static prop cleanup and optional isometric sprite export."""
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 
@@ -32,7 +34,7 @@ def export(obj, target):
                               export_all_vertex_colors=False, export_animations=False)
 
 
-def build(source, dest, budget, sprite):
+def build(source, dest, budget, sprite, pixels_per_metre):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source))
     scene = bpy.context.scene
@@ -88,6 +90,8 @@ def build(source, dest, budget, sprite):
     colors = obj.data.color_attributes
     layer = colors.new(name="VertexAO", type="FLOAT_COLOR", domain="CORNER")
     colors.active_color = layer
+    # glTF ACTIVE uses the render layer, which may still be imported COLOR_0.
+    colors.render_color_index = colors.find(layer.name)
     bpy.ops.object.bake(type="AO")
     dest.mkdir(parents=True, exist_ok=True)
     export(obj, dest / (source.stem + ".glb"))
@@ -95,18 +99,40 @@ def build(source, dest, budget, sprite):
         scene.world = bpy.data.worlds.new("Studio fill")
         scene.world.color = (0.35, 0.35, 0.35)
         scene.render.film_transparent = True
-        scene.render.resolution_x = scene.render.resolution_y = 512
+        # Keep a fixed camera direction and world density across every prop in the atlas.
+        # Large props receive a larger tile rather than shrinking to fit a 512px box.
+        pixels = max(512, math.ceil(scale * 1.9 * pixels_per_metre))
+        if pixels > 4092:
+            raise ValueError("Reduce --pixels-per-metre for this set before rendering.")
+        scene.render.resolution_x = scene.render.resolution_y = pixels
         scene.render.resolution_percentage = 100
         scene.render.image_settings.color_mode = "RGBA"
         scene.view_settings.view_transform = "AgX"
         bpy.ops.object.light_add(type="SUN", rotation=(math.radians(55),0,math.radians(-35)))
         bpy.context.object.data.energy = 3
-        bpy.ops.object.camera_add(location=(2*scale,-2*scale,2.3*scale))
+        elevation = math.radians(35)
+        diagonal = math.cos(elevation) / math.sqrt(2)
+        direction = Vector((diagonal, -diagonal, math.sin(elevation)))
+        target = Vector((0, 0, (hi.z - lo.z) * 0.5))
+        bpy.ops.object.camera_add(location=target + direction * max(3 * scale, 1))
         cam = bpy.context.object
         cam.data.type = "ORTHO"
-        cam.data.ortho_scale = scale * 1.9
-        cam.rotation_euler = (Vector((0,0,(hi.z-lo.z)*0.5))-cam.location).to_track_quat("-Z","Y").to_euler()
+        cam.data.ortho_scale = pixels / pixels_per_metre
+        cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
         scene.camera = cam
+        bpy.context.view_layer.update()
+        origin = world_to_camera_view(scene, cam, Vector((0, 0, 0)))
+        projection = {
+            "version": 1,
+            "pivot": [origin.x, 1 - origin.y],
+            "pixelsPerMetre": pixels_per_metre,
+            "azimuth": 45,
+            "elevation": 35,
+            "footprintMetres": [hi.x - lo.x, hi.y - lo.y],
+        }
+        (dest / (source.stem + ".projection.json")).write_text(
+            json.dumps(projection, indent=2), encoding="utf-8"
+        )
         scene.render.filepath = str(dest / (source.stem + ".png"))
         bpy.ops.render.render(write_still=True)
     bpy.context.view_layer.objects.active = obj
@@ -121,7 +147,10 @@ parser.add_argument("source", type=Path)
 parser.add_argument("destination", type=Path)
 parser.add_argument("--budget", type=int, default=5000)
 parser.add_argument("--sprite", action="store_true")
+parser.add_argument("--pixels-per-metre", type=int, default=192)
 args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
 if args.destination.resolve() == args.source.parent.resolve() or args.budget < 300:
     raise ValueError("Choose a separate destination and a budget >= 300")
-build(args.source.resolve(), args.destination.resolve(), args.budget, args.sprite)
+if not 1 <= args.pixels_per_metre <= 4092:
+    raise ValueError("Choose --pixels-per-metre in the range 1 to 4092")
+build(args.source.resolve(), args.destination.resolve(), args.budget, args.sprite, args.pixels_per_metre)
