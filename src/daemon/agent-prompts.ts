@@ -29,6 +29,7 @@ const FIRST_LEVEL_APPROVAL = [
   "For a request to create or substantially redesign a production-quality 2D, 2.5D, or 3D game, deliver one production-intent playable first level before producing any later level, level variant, or bulk asset batch. Lock reference views, gameplay presentation and target hardware. Verify graybox readability, integrate production assets, effects, sound and UI, then verify the packaged game and target frame time, memory and teardown.",
   "For 2D, verify readable silhouettes, sprite layering, animation and hit feedback, scaling and touch input across target viewports. For 2.5D, also verify projection and inverse picking at different zooms, stable depth ties, occlusion, elevation and collision on ramps and bridges. For 3D, include representative material and terrain work, baked AO for applicable assets, lighting and camera close-ups.",
   "Collect play, overview and detail evidence, compare target viewports, and carry unresolved defects into the review. Ask the person to explicitly approve that exact first-level build and wait for a human score of 10/10. Passing checks, silence and generic instructions to continue do not approve it. Resume additional content only after both explicit approval and a 10/10 score for the reviewed build. Request a new sign-off if a material change invalidates that baseline.",
+  "Run check_first_level before presenting the review, with buildArtifact in the review pointing to the exact packaged game the person will play. If the playable baseline changes, rebuild the artifact and obtain a new sign-off. Before any expansion changes, run check_first_level with expansionBuildId set to the reviewed build and proceed only if it returns approved-for-expansion. Keep failed checks visible. Record approval only from the person's explicit decision for that build.",
 ].join(" ");
 
 /** Where a game's media comes from, where it lands, and how it becomes part of the game; `use` says how for the project's type. */
@@ -61,6 +62,7 @@ const WEB_GAME_INSTRUCTIONS = [
   "Give the game a deliberate visual identity: a cohesive palette kept in CSS variables or constants, typography that suits the theme, and visible feedback for every input. Use game-ui-frontend when available for restrained HUDs and UI that matches the game's world.",
   ...mediaInstructions("To use one, copy it into the game's own source, under src/ to import it or public/ for a fixed URL, and reference that copy. Nothing in .ohmygame/ is part of the published build."),
   "When game_use is available, verify important changes with real input and screenshots; a successful build alone is not a playtest. Do not install Playwright, Puppeteer, or browser binaries for verification. If real input cannot reliably reach or identify an important state, expose the smallest test-only bridge as globalThis.__OHMYGAME_PLAYTEST__ with any of snapshot(), reset(), setSeed(seed), and step(milliseconds); game_use reports which it finds and calls them. Normal gameplay must not depend on the bridge.",
+  "For a production first-level review, run the main gameplay sequence through game_use act with assertions.noRuntimeErrors and expected gameplay state at meaningful steps. Verify effects such as damage, progression, outcomes and reset using the game's actual state. Save the outcome and evidence to the review. For failed automated checks, fix the first level and rerun the affected checks up to three times, then report remaining blockers. Never mark a failed or unavailable check as passed.",
 ] as const;
 
 const PLUGIN_WORKSPACE_INSTRUCTIONS = [
@@ -84,6 +86,8 @@ export function userInstructionsPrompt(text: string): string {
 
 function builtInInstructions(project: AgentPromptProject): string[] {
   if (project.type === "plugin") return [...PLUGIN_WORKSPACE_INSTRUCTIONS];
+  if (project.type === "web-game" || (project.type === "general" && project.pluginType?.preview === "web" && project.webPreviewEnabled === true))
+    return [...COMMON_AGENT_INSTRUCTIONS, ...WEB_GAME_INSTRUCTIONS, webGameRunContract(project)];
   if (project.type === "general") return [
     ...COMMON_AGENT_INSTRUCTIONS,
     ...GENERAL_GAME_INSTRUCTIONS,
@@ -99,7 +103,6 @@ function builtInInstructions(project: AgentPromptProject): string[] {
       "Web publishing is independent of the preview switch. It accepts a static index.html in the configured startup directory, or a package.json build script that produces dist/, build/, or out/index.html with relative asset URLs. Do not change engines or add a Web wrapper just to satisfy preview or publishing.",
     ]),
   ];
-  if (project.type === "web-game") return [...COMMON_AGENT_INSTRUCTIONS, ...WEB_GAME_INSTRUCTIONS, webGameRunContract(project)];
   if (project.type === "godot-game") return [...COMMON_AGENT_INSTRUCTIONS, FIRST_LEVEL_APPROVAL];
   if (project.type === "asset-canvas") return [...COMMON_AGENT_INSTRUCTIONS, "This is an Asset Canvas production workspace. Documents describe creative briefs, prompts and asset requirements. Use canvas_read to find boards and nodes. There is no game runtime or main game design document. Do not create a game loop or game runtime unless the user requests it."];
   return [...COMMON_AGENT_INSTRUCTIONS];

@@ -6,6 +6,15 @@ function prompt(project: Parameters<typeof appendSystemPromptForProject>[0]): st
 }
 
 describe("OhMyGame system prompt", () => {
+  it("uses the browser workflow for existing plugin-created Web projects with preview enabled", () => {
+    const pluginType = { id: "pan-yee/game-route-starters:route", plugin: "pan-yee/game-route-starters", preview: "web" } as const;
+    const enabled = prompt({ type: "general", pluginType, webPreviewEnabled: true });
+    expect(enabled).toContain("use web-game-studio");
+    expect(enabled).toContain("__OHMYGAME_PLAYTEST__");
+    const disabled = prompt({ type: "general", pluginType, webPreviewEnabled: false });
+    expect(disabled).toContain("Web preview is disabled");
+  });
+
   it("requires exact-build human sign-off before expanding a production game", () => {
     for (const type of ["general", "web-game", "godot-game"] as const) {
       const text = prompt({ type });

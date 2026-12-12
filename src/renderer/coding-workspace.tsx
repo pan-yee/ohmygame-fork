@@ -70,6 +70,7 @@ import { ProjectRenameDialog } from "./project-rename-dialog.js";
 import { HighlightedCode } from "./highlighted-code.js";
 import { MarkdownContent } from "./markdown-content.js";
 import { PublishDialog, type PublishDetails } from "./publish-dialog.js";
+import { ProductionReview } from "./production-review.js";
 import { ProjectPreviewSettings } from "./project-preview-settings.js";
 import type { ProjectSettingsSlot } from "./project-settings.js";
 import { AssetMedia } from "./asset-gallery.js";
@@ -412,7 +413,10 @@ export function CodingWorkspace({
   // Recording starts from the game's ··· menu; only one under way shows beside Play.
   const recording = useGameRecording(supportsPreview ? project?.id : undefined);
   const recordItem = recordMenuItem(recording, player.open || preview?.status === "ready");
-  const recordButton = <GameRecordStatus recording={recording} />;
+  const recordButton = <>
+    {project?.type === "web-game" && <ProductionReview key={project.id} projectId={project.id} onAskAgent={onAskAgent} />}
+    <GameRecordStatus recording={recording} />
+  </>;
   // A finished recording is a new file in the project's media.
   useEffect(() => { if (recording.state.saved) setFilesRevision((value) => value + 1); }, [recording.state.saved]);
   const [codeToolbar, setCodeToolbar] = useState<HTMLDivElement | null>(null);

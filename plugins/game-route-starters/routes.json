@@ -1,0 +1,32 @@
+{
+  "projectType": "pan-yee/game-route-starters:route",
+  "renderingModes": ["2D", "2.5D", "3D"],
+  "engines": ["Phaser", "PixiJS", "Three.js", "React Three Fiber", "Babylon.js", "HTML5 Canvas"],
+  "presets": {
+    "towerDefense": {
+      "labels": { "en": "Tower defense", "zh-CN": "塔防" },
+      "rendering": "2D",
+      "engine": "Phaser"
+    },
+    "miniatureWorld": {
+      "labels": { "en": "Miniature world", "zh-CN": "微缩世界" },
+      "rendering": "3D",
+      "engine": "Three.js"
+    },
+    "cardPuzzle": {
+      "labels": { "en": "Cards and puzzles", "zh-CN": "卡牌与消除" },
+      "rendering": "2D",
+      "engine": "Phaser"
+    },
+    "actionRoguelike": {
+      "labels": { "en": "Action roguelike", "zh-CN": "动作肉鸽" },
+      "rendering": "2D",
+      "engine": "Phaser"
+    },
+    "isometricStrategy": {
+      "labels": { "en": "Isometric strategy", "zh-CN": "2.5D 策略" },
+      "rendering": "2.5D",
+      "engine": "Three.js"
+    }
+  }
+}

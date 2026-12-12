@@ -78,6 +78,26 @@ class FakeDriver implements GameRuntimeAdapter {
 }
 
 describe("game use tool", () => {
+  it("checks game state and runtime errors after real input", async () => {
+    const driver = new FakeDriver();
+    const tool = createGameUseTool(driver, async () => ({ runtime: "web", url: snapshot.url }));
+    const act = (expected: number) => tool.execute("call", {
+      operation: "act", sessionId: snapshot.sessionId, actions: [{ type: "press", key: "Space" }],
+      assertions: { noRuntimeErrors: true, state: [{ path: ["score"], equals: expected }] },
+    }, undefined, undefined, undefined as never);
+    await expect(act(10)).resolves.toBeDefined();
+    expect(driver.requests).toEqual([{ operation: "act", sessionId: snapshot.sessionId, actions: [{ type: "press", key: "Space" }] }]);
+    await expect(act(11)).rejects.toThrow('State ["score"] expected 11, got 10');
+    vi.spyOn(driver, "request").mockResolvedValue({
+      operation: "act", snapshot: {
+        ...snapshot,
+        logs: [{ level: "error", message: "Uninitialized boss", timestamp: "0" }],
+        failedRequests: [{ url: "/elephant.glb", error: "404", timestamp: "0" }],
+      } as PlaytestSnapshot,
+    });
+    await expect(act(10)).rejects.toThrow(/Uninitialized boss[\s\S]*elephant\.glb: 404/);
+  });
+
   it("uses a provider-compatible object schema at the function root", () => {
     const tool = createGameUseTool(new FakeDriver(), async () => ({ runtime: "web", url: "http://127.0.0.1:43210/" }));
 

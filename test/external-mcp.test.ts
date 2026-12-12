@@ -510,6 +510,7 @@ it("serves the public contract from the daemon without the app token", async () 
     "wait_job",
     "cancel_job",
     "web_fetch",
+    "check_first_level",
     "project_guide",
     "panel_screenshot",
     "asset_search",

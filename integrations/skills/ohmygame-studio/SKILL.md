@@ -22,6 +22,16 @@ project.
   person to open OhMyGame and turn on the switch under **Settings → MCP
   Server** (marked **Legacy**). Do not retry in a loop.
 
+## Review a production first level
+
+Use `game_use` with real input. On web games, include
+`assertions.noRuntimeErrors` and expected bridge state on `act` calls
+that exercise the core loop. Record failed or unavailable checks before
+asking for approval. Run `check_first_level` to validate the review and
+evidence. Before making later levels, call it with the reviewed
+`expansionBuildId` and require an explicit human 10/10 approval for that
+build.
+
 ## Generate assets
 
 Use `generate_image`, `remove_image_background`, `generate_video`,

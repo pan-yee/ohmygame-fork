@@ -42,6 +42,7 @@ export const EXTERNAL_PROJECT_TOOLS = [
   "generate_canvas_media",
   "asset_search",
   "game_use",
+  "check_first_level",
   "browser_use",
   "panel_screenshot",
   "web_fetch",

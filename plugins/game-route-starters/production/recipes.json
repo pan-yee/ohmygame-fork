@@ -1,0 +1,32 @@
+{
+  "towerDefense": {
+    "objective": "Protect the nest through three escalating waves with scarce build slots.",
+    "controls": ["place", "upgrade", "start wave"],
+    "checks": ["reject occupied slots", "deduct costs once", "leaks damage the base", "win after final spawn dies"],
+    "rules": {"waves":[4,7,12],"coins":100,"cost":25,"baseHP":5,"path":[[0,2],[3,2],[3,5],[8,5]]}
+  },
+  "miniatureWorld": {
+    "objective": "Explore a miniature landscape, activate three landmarks and return to the gate.",
+    "controls": ["move", "orbit", "interact"],
+    "checks": ["camera clears obstacles", "landmarks count once", "gate requires all landmarks"],
+    "rules": {"metresPerTile":1,"landmarks":[[2,3],[8,4],[6,9]],"gate":[0,0],"radius":1.25}
+  },
+  "cardPuzzle": {
+    "objective": "Find matching pairs within a limited number of turns.",
+    "controls": ["reveal", "restart"],
+    "checks": ["ignore second click on same card", "lock resolved pairs", "last turn can win"],
+    "rules": {"deck":[1,3,2,4,2,1,4,3],"turns":10}
+  },
+  "actionRoguelike": {
+    "objective": "Survive a timed arena and defeat an elite after selecting an upgrade.",
+    "controls": ["move", "dodge", "attack", "upgrade"],
+    "checks": ["invulnerability ends", "hit once per attack", "upgrades stack predictably", "defeat resets run"],
+    "rules": {"hp":100,"eliteHP":120,"duration":60,"damage":15,"dodgeSeconds":0.3}
+  },
+  "isometricStrategy": {
+    "objective": "Connect three settlements before the supply limit expires.",
+    "controls": ["pick tile", "build", "end turn"],
+    "checks": ["pick at two zoom levels", "sort crossing units", "reject invalid neighbors", "deduct supply once"],
+    "rules": {"size":8,"supply":16,"start":[0,0],"settlements":[[2,1],[4,3],[6,6]]}
+  }
+}

@@ -63,9 +63,58 @@ const { ApiError } = await import("../src/renderer/api.js");
 const { Home } = await import("../src/renderer/home.js");
 const { resetCommunityCache } = await import("../src/renderer/community-cache.js");
 const { NewGameHost, openNewGame } = await import("../src/renderer/new-game.js");
+const { loadHomePromptHistory } = await import("../src/renderer/prompt-history.js");
 const { PLUGIN_TYPE_IMAGE, TYPE_IMAGES } = await import("../src/renderer/project-type-images.js");
 let root: ReturnType<typeof createRoot> | undefined;
 let container: HTMLDivElement | undefined;
+
+it("creates a Web game with the final choices from the game route card", async () => {
+  projectTypes = [{
+    id: "pan-yee/game-route-starters:route", title: "Game route starters",
+    plugin: { id: "pan-yee/game-route-starters", version: "0.2.0" },
+  }];
+  createProject.mockClear();
+  const onCreate = vi.fn();
+  await renderHome({ onCreate });
+  const card = [...container!.querySelectorAll<HTMLButtonElement>(".new-game-card")]
+    .find((candidate) => candidate.textContent?.includes("Game route starters"))!;
+  expect(document.querySelector(".new-game-route-fields")).toBeNull();
+  await act(async () => card.click());
+  const select = (label: string) => document.querySelector<HTMLButtonElement>(`.new-game-route-fields [aria-label="${label}"]`)!;
+  const choose = async (label: string, value: string) => {
+    await act(async () => select(label).click());
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((item) => item.textContent === value)!;
+    await act(async () => option.click());
+  };
+  expect(select("Rendering").textContent).toBe("2D");
+  expect(select("Engine").textContent).toBe("Phaser");
+  await choose("Game genre", "Miniature world");
+  expect(select("Rendering").textContent).toBe("3D");
+  expect(select("Engine").textContent).toBe("Three.js");
+  await choose("Game genre", "Tower defense");
+  await choose("Rendering", "3D");
+  await choose("Engine", "Three.js");
+  await act(async () => document.querySelector<HTMLButtonElement>(".new-game-dialog .ui-dialog-close")!.click());
+  expect(document.querySelector(".new-game-route-fields")).toBeNull();
+  await act(async () => card.click());
+  expect(select("Game genre").textContent).toBe("Tower defense");
+  expect(select("Rendering").textContent).toBe("3D");
+  expect(select("Engine").textContent).toBe("Three.js");
+  const send = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find((item) => item.textContent === "Send prompt")!;
+  await act(async () => send.click());
+  expect(createProject).toHaveBeenCalledWith({ type: "web-game",
+    production: { genre: "towerDefense", rendering: "3D", engine: "Three.js", idea: "Make a maze" },
+  });
+  expect(loadHomePromptHistory().at(-1)?.prompt).toBe("Make a maze");
+  expect(onCreate).toHaveBeenCalledWith(
+    created, "first", expect.stringContaining("Genre: Tower defense\nRendering: 3D\nEngine: Three.js"), [], [], "normal", [],
+  );
+  await act(async () => card.click());
+  expect(select("Rendering").textContent).toBe("2D");
+  expect(select("Engine").textContent).toBe("Phaser");
+});
 
 afterEach(async () => {
   await act(async () => root?.unmount());

@@ -22,6 +22,8 @@ import { mediaRequest, nodeRecipe, saveGeneratedMedia, type CanvasTarget, type M
 import type { GameRuntimeAdapter, GameUseOpenTarget } from "../shared/playtest.js";
 import type { WebSearchExecution, WebSearchInput } from "../shared/web-search.js";
 import { createGameUseTool } from "./playtest-tools.js";
+import { checkFirstLevel } from "./first-level-review.js";
+import { routeProduction } from "./route-production.js";
 import { createCanvasTools } from "./canvas-agent-tools.js";
 import type { CanvasGenerationReuse, CanvasStore } from "./canvas-workspace.js";
 import { readProjectAssets, registerProjectAsset } from "./project-assets.js";
@@ -220,6 +222,21 @@ export function createAgentTools(
     });
   };
   return reportUnrecognizedArguments([createWebFetchTool(), defineTool({
+    name: "check_first_level",
+    label: "Check first-level review",
+    description: "Validate this project's first-level review and evidence. Supply expansionBuildId to also require a matching human 10/10 approval receipt. Read-only.",
+    parameters: Type.Object({
+      expansionBuildId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+    }, { additionalProperties: false }),
+    execute: async (_toolCallId, { expansionBuildId }, signal) => {
+      signal?.throwIfAborted();
+      const review = await checkFirstLevel(project.workspacePath, expansionBuildId);
+      if (expansionBuildId) {
+        await routeProduction("", path.dirname(projects.storage)).requireApproval(project);
+      }
+      return { content: [{ type: "text" as const, text: JSON.stringify(review) }], details: review };
+    },
+  }), defineTool({
     name: "project_guide",
     label: "Read project guide",
     description: "Read the current OhMyGame authoring contract before adding a panel or other tool for this project, or changing a plugin for it (plugins). Read-only; does not create or change files.",

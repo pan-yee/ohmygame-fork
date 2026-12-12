@@ -102,11 +102,13 @@ async function resolveAgyBinary(): Promise<string | undefined> {
 function parseArgs(argv: string[]) {
   let uninstall = false;
   let desktop = false;
+  let pluginOnly = false;
   let dataDir: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--uninstall") uninstall = true;
     else if (arg === "--desktop") desktop = true;
+    else if (arg === "--plugin-only") pluginOnly = true;
     else if (arg === "--data-dir" && argv[i + 1]) dataDir = path.resolve(argv[++i]!);
   }
   if (!dataDir) {
@@ -122,7 +124,7 @@ function parseArgs(argv: string[]) {
       dataDir = process.env.OHMYGAME_DATA_DIR ?? path.join(repoRoot, ".data");
     }
   }
-  return { uninstall, dataDir };
+  return { uninstall, pluginOnly, dataDir };
 }
 
 async function ensureAgentDefinitions(): Promise<void> {
@@ -136,7 +138,8 @@ async function ensureAgentDefinitions(): Promise<void> {
 
 async function stagePluginForMachine(): Promise<string> {
   const staging = await mkdtemp(path.join(os.tmpdir(), "ohmygame-antigravity-stage-"));
-  for (const name of [".ohmygame-plugin", "assets", "locales", "media", "native.mjs", "package.json", "README.md"]) {
+  const { files } = JSON.parse(await readFile(path.join(pluginSourceDir, "package.json"), "utf8")) as { files: string[] };
+  for (const name of [...files, "package.json"]) {
     const from = path.join(pluginSourceDir, name);
     if (await exists(from)) {
       await cp(from, path.join(staging, name), { recursive: true });
@@ -162,7 +165,7 @@ async function stagePluginForMachine(): Promise<string> {
   return staging;
 }
 
-const { uninstall, dataDir } = parseArgs(process.argv.slice(2));
+const { uninstall, pluginOnly, dataDir } = parseArgs(process.argv.slice(2));
 const piDir = process.env.PI_CODING_AGENT_DIR ?? path.join(dataDir, "pi-agent");
 
 await mkdir(dataDir, { recursive: true });
@@ -204,17 +207,17 @@ try {
       await rm(staged, { recursive: true, force: true });
     }
 
-    // Allow every tool request by default so the game-building loop never stalls on approval cards;
-    // switch back to "default" in Settings → Agents if you want per-action prompts.
-    await runtimeSettings.update(AGENT_ID, {
-      enabled: true,
-      permissionMode: "allow",
-      ...(agyBinary ? { binaryPath: agyBinary } : {}),
-    });
-    await runtimeSettings.setDefaultModel({ model: { ...DEFAULT_GEMINI_MODEL } });
-    // Keep Google AI Studio (e.g. Nano Banana 3) as image default if already configured; otherwise fall back to Antigravity Image.
-    if (!providerSettings.defaultImageModel()) {
-      await providerSettings.setDefaultMediaModel("image", { ...DEFAULT_IMAGE_MODEL });
+    if (!pluginOnly) {
+      // Existing full setup selects the provider defaults and unattended agent mode.
+      await runtimeSettings.update(AGENT_ID, {
+        enabled: true,
+        permissionMode: "allow",
+        ...(agyBinary ? { binaryPath: agyBinary } : {}),
+      });
+      await runtimeSettings.setDefaultModel({ model: { ...DEFAULT_GEMINI_MODEL } });
+      if (!providerSettings.defaultImageModel()) {
+        await providerSettings.setDefaultMediaModel("image", { ...DEFAULT_IMAGE_MODEL });
+      }
     }
 
     console.log(
@@ -224,8 +227,7 @@ try {
           plugin: PLUGIN_ID,
           agyBinary: agyBinary ?? "(not found — configure in Settings → Agents)",
           sealedAgentDir: SEALED_ROOT,
-          defaultAgentModel: DEFAULT_GEMINI_MODEL,
-          defaultImageModel: providerSettings.defaultImageModel() ?? DEFAULT_IMAGE_MODEL,
+          configuredDefaults: !pluginOnly,
         },
         null,
         2,

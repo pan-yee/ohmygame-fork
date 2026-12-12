@@ -985,12 +985,16 @@ const en = {
       },
     },
   },
+  production: {
+    coverage: "The main canvas covers less than 40% of a viewport. Check the framing and control sizes.",
+    restart: "The production service is unavailable. Start the updated daemon and try again.",
+    title: "Level review", refresh: "Refresh", approve: "Approve this build · 10/10", expand: "Plan the next level",
+    help: "Play the build and review the captures before approving. Changes require another review.",
+    approved: "This build has been approved.", loading: "Checking build and evidence…",
+  },
   newGame: {
     route: {
       genre: "Game genre", rendering: "Rendering", engine: "Engine",
-      towerDefense: "Tower defense", miniatureWorld: "Miniature world",
-      cardPuzzle: "Cards and puzzles", actionRoguelike: "Action roguelike",
-      isometricStrategy: "Isometric strategy",
       idea: "Describe your game, or start with the selected settings…",
     },
     unavailableType: "This project type is no longer available. Choose another type.",

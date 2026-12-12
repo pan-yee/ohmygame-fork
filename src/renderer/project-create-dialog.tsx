@@ -21,6 +21,7 @@ import "./project-create-dialog.css";
 
 /** What Home's prompt box hands over: it becomes the project's first message. */
 export interface FirstMessage {
+  production?: import("../shared/contracts.js").ProductionRoute;
   prompt: string;
   mentions: PluginMention[];
   attachments: ComposerAttachment[];
@@ -205,6 +206,8 @@ export function ProjectCreateDialog({
       const input = {
         ...(name.trim() ? { name: name.trim() } : {}),
         ...projectCreationType(type),
+        ...(type === "web-game" && !workspacePath && firstMessage?.production
+          ? { production: { ...firstMessage.production, idea: prompt.trim() } } : {}),
         ...(workspacePath ? { workspacePath } : {}),
       };
       await saveBeforeLeaving();

@@ -1147,7 +1147,14 @@ export interface AnswerQuestionnaireRequest {
   cancelled?: boolean;
 }
 
+export interface ProductionRoute {
+  genre: string;
+  rendering: string;
+  engine: string;
+  idea: string;
+}
 export interface CreateProjectRequest {
+  production?: ProductionRoute;
   name?: string;
   type?: ProjectType;
   /** Starts the workspace as a copy of a packaged example (see GET /examples). */

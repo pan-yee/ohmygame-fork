@@ -256,6 +256,10 @@ declare global {
 }
 
 export async function createProject(input: CreateProjectRequest = {}): Promise<ProjectState> {
+  if (input.production) {
+    const version = await request<{version:number}>("/production/available").catch(() => undefined);
+    if (version?.version !== 1) throw new Error(t("production.restart"));
+  }
   const project = await request<ProjectState>("/projects", { method: "POST", body: JSON.stringify(input) });
   saveNewGameLayout(project);
   return project;

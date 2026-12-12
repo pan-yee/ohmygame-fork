@@ -21,6 +21,9 @@
 # 为网页开发模式（默认 .data 目录）一键安装并设为 Gemini / Nano Banana 2 默认模型
 node --conditions=ohmygame-source --import tsx plugins/antigravity/setup.ts
 
+# 更新插件，保留现有默认模型与 Agent 权限模式
+node --conditions=ohmygame-source --import tsx plugins/antigravity/setup.ts --plugin-only
+
 # 若使用 Electron 桌面版（%APPDATA%\OhMyGame\data），追加 --desktop
 node --conditions=ohmygame-source --import tsx plugins/antigravity/setup.ts --desktop
 
@@ -32,3 +35,7 @@ node --conditions=ohmygame-source --import tsx plugins/antigravity/setup.ts --un
 ```
 
 安装完成后直接启动 OhMyGame（`bun run dev` 或 `bun run dev:desktop`）即可使用。
+
+## 仅用会员额度生图
+
+当用户明确要求用 Google 会员生图时，插件附带的 Skill 会引导项目 Agent 在现有 `generate_image` 工具中指定 Antigravity Image。遇到登录、额度或本地桥接错误时，Skill 要求 Agent 报告失败并停止这次生成。Antigravity 本身的超额计费仍由 Google 账号设置控制。

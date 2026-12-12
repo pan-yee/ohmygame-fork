@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.ohmygame.ai/schema/plugin-2.json",
   "id": "pan-yee/antigravity",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "engines": {
     "ohmygame-api": "^2.38.0"
   },
@@ -21,6 +21,7 @@
     "network": ["127.0.0.1:43199"]
   },
   "contributes": {
+    "skills": "./skills/",
     "agents": [
       {
         "id": "antigravity",

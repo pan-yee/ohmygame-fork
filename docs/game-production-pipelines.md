@@ -15,6 +15,45 @@ from rendering and use timed state assertions for deterministic regressions.
 Apply the latest project engine and look-development requirements when
 verifying a production game.
 
+## Managed web routes in this fork
+
+Use the Game Route card with the updated renderer and daemon in a source
+checkout. The card passes a production object with genre, rendering, engine
+and idea to POST /projects for a new web game. Ordinary web games, imported
+workspaces, blank projects and native editors keep their existing workflows.
+The daemon reads the local game-route-starters plugin during creation.
+Keep the source checkout and its Node dependencies available. Standalone
+upstream and packaged desktop installations need separate integration.
+
+Each managed project gets a one-level blueprint, proposed rules under data/,
+starter/mechanics.mjs, design/production.md and a playtest plan to complete.
+The blueprint contains local asset and verification commands. Static GLBs
+use Blender 4.5. Rigged characters need a separate animation pipeline.
+The agent adapts the proposed rules, prepares assets and builds dist/.
+An agent turn with changes, test cases and a built index also triggers
+a local verification pass when a valid current report is missing.
+
+The verifier snapshots dist/ for both the ZIP and the offline browser test.
+It samples a clip and images at real input steps, checks declared state,
+frame contrast, failed requests, console errors and p95 frame intervals at
+1280×720 and 390×844. These are desktop viewport simulations. Defaults are
+30 MiB of distribution files, 50 ms p95 and a minimum of three cases.
+The initial run and three repairs share a counter in review/status.json.
+The agent makes repairs in the current task. The checker never buys another
+model call. After a blocked run, inspect the failure before using --reset.
+
+Use Level review in the play toolbar to inspect the evidence. Only an
+explicit 10/10 action should write an approval. The daemon also stores
+a local receipt outside the workspace. The expansion tool and community
+publish path recheck it, the distribution, the blueprint, the playtest
+plan and the level data. This local workflow cannot restrict independent
+file edits or authenticate the person at the keyboard. UI approval is
+required for managed routes even when the standalone CLI accepts a receipt.
+The next matching genre and rendering pair receives the last approved
+performance numbers and fixed-category failure tags, without prior prompts
+or game code. Test the workflow locally with
+`node --import tsx scripts/test-production-route.mjs`.
+
 ## Regression checks in OhMyGame
 
 - Vitest covers the tower firing rate, hybrid phases, and canvas asset
@@ -82,8 +121,11 @@ the review; a new material change to the approved baseline needs another
 review. Automated checks prepare the evidence. Only the person reviewing
 the level can approve expansion.
 
-Save `design/first-level-review.json` in the game workspace. Use the
-revision of the packaged build or an immutable build ID:
+Save `design/first-level-review.json` in the game workspace. Point
+`buildArtifact` to the actual packaged game shared for approval. Use a ZIP
+for a build with multiple files, or the game file itself if self-contained.
+Reviews created before the artifact field was added need a new review and
+approval. Use the revision of the packaged build or an immutable build ID:
 
 ```json
 {
@@ -91,6 +133,7 @@ revision of the packaged build or an immutable build ID:
   "sliceId": "level-01",
   "pipeline": "3d",
   "buildId": "replace-with-build-id",
+  "buildArtifact": "review/first-level.zip",
   "target": { "engine": "example-engine", "renderer": "example-renderer", "device": "example-device" },
   "checks": {
     "artDirection": "pending", "graybox": "pending", "assets": "pending",
@@ -121,16 +164,27 @@ report, include the cases for depth ties, occluded targets, and elevation
 and collision applicable to the scene.
 
 Change each check to `passed` only after exercising it on the indicated
-build and device. From the OhMyGame source checkout run
-`node scripts/check-first-level.mjs <game-workspace>` to get a digest for
-the review and its evidence. Share that build and evidence, then pause.
+build and device. For a web game, send actual player input with `game_use`
+`act` and add `assertions` for runtime health and expected bridge state.
+For example, after an attack use
+`{"noRuntimeErrors":true,"state":[{"path":["boss","hp"],"equals":90}]}`
+if the test starts from a known state and expects the boss to have 90 HP
+after the attack. A failing assertion returns the mismatch to the agent.
+Record the result and use separate screenshots for visual review.
+
+Call the read-only `check_first_level` tool to get the build hash and a
+digest binding the review to the artifact and its evidence. The equivalent CLI from a source checkout is
+`node scripts/check-first-level.mjs <game-workspace>`.
+Share that build and evidence, then pause.
 
 After explicit human approval and a 10/10 score for the reviewed build, preserve that response
 and save a receipt at `design/first-level-approval.json` with
 `decision: "approved"`, numeric `score: 10`, `sliceId`, `buildId`, `reviewSha256`, `reviewer`
 and `approvedAt` (ISO timestamp). The checker never writes approvals.
-Run `node scripts/check-first-level.mjs <game-workspace> --expand <build-id>`
-before starting the next level. Missing evidence, a stale receipt or a
+Call `check_first_level` with `expansionBuildId` (or run
+`node scripts/check-first-level.mjs <game-workspace> --expand <build-id>`)
+before starting the next level. If the playable baseline changed, rebuild
+the artifact and obtain sign-off on that build. Missing evidence, a stale receipt or a
 different build fails the check. Below 10/10, refine the same first level and
 present a new build. The receipt records the human decision;
 the script cannot authenticate a reviewer or prevent unrelated editors

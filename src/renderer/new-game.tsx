@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import gameRoutes from "../../plugins/game-route-starters/routes.json" with { type: "json" };
 import type {
   PluginMention,
   ProjectState,
@@ -31,19 +32,33 @@ import { PLUGIN_TYPE_IMAGE, TYPE_IMAGES } from "./project-type-images.js";
 import { PluginGlyph } from "./plugin-icons.js";
 import { Button, Dialog, Field, Select } from "./ui/index.js";
 import { leave, saveBeforeLeaving } from "./app-navigation.js";
-import { t } from "./i18n.js";
+import { language, t } from "./i18n.js";
 import "./new-game.css";
 
-const GAME_ROUTE_TYPE = "pan-yee/game-route-starters:route";
-const GAME_ROUTE_PRESETS = {
-  towerDefense: { genre: "Tower defense", rendering: "2D", engine: "Phaser" },
-  miniatureWorld: { genre: "Miniature world exploration", rendering: "3D", engine: "Three.js" },
-  cardPuzzle: { genre: "Cards and puzzles", rendering: "2D", engine: "Phaser" },
-  actionRoguelike: { genre: "Action roguelike", rendering: "2D", engine: "Phaser" },
-  isometricStrategy: { genre: "Isometric strategy", rendering: "2.5D", engine: "Three.js" },
-} as const;
-type GameRoutePreset = keyof typeof GAME_ROUTE_PRESETS;
-const GAME_ROUTE_ENGINES = ["Phaser", "PixiJS", "Three.js", "React Three Fiber", "Babylon.js", "HTML5 Canvas"];
+type GameRoutePreset = keyof typeof gameRoutes.presets;
+const gameRoutePresets = Object.keys(gameRoutes.presets) as GameRoutePreset[];
+const defaultGameRoute = gameRoutePresets[0]!;
+
+function routeDefaults(genre: GameRoutePreset) {
+  const { rendering, engine } = gameRoutes.presets[genre];
+  return { genre, rendering, engine };
+}
+
+type RouteChoices = ReturnType<typeof routeDefaults>;
+
+function routePrompt({ genre, rendering, engine }: RouteChoices, idea: string): string {
+  return [
+    "Follow the final project choices below. Use the game-route-starter skill if available.",
+    `Genre: ${gameRoutes.presets[genre].labels.en}`,
+    `Rendering: ${rendering}`,
+    `Engine: ${engine}`,
+    "",
+    idea,
+    "",
+    "Read design/level-blueprint.json, data/level-01.json and starter/mechanics.mjs first. Adapt the proposed mechanics to the user's idea. Use local assets or existing subscription tools only. No paid APIs.",
+    "Follow design/production.md. Build only level-01. Run the blueprint verify command after building dist. Read review/status.json on failure, fix the cause and retry up to three times. Never bypass a failed check or self-approve. Present the package and evidence and wait for explicit approval.",
+  ].join("\n");
+}
 
 // Every way to start a game opens one dialog: Home's type cards, its
 // 直接描述, ⌘N, the command menu and the project rail's +. The dialog keeps
@@ -57,6 +72,8 @@ export interface NewGameRequest {
   type?: string;
   /** The card it was opened from, so the dialog grows out of it. */
   from?: Element | null;
+  /** Show the card's title and art while the dialog refreshes the available types. */
+  initialTypes?: readonly AvailableProjectType[];
   /** Skip the prompt: a blank project, or a folder to open or import. */
   start?: "blank" | "import";
 }
@@ -66,7 +83,7 @@ export function openNewGame(request: NewGameRequest = {}): void {
   const from = request.from?.getBoundingClientRect();
   window.dispatchEvent(
     new CustomEvent<OpenDetail>(OPEN_EVENT, {
-      detail: { type: request.type, from, start: request.start },
+      detail: { type: request.type, from, start: request.start, initialTypes: request.initialTypes },
     }),
   );
 }
@@ -86,12 +103,14 @@ function rememberedType(): string {
 interface OpenDetail {
   type?: string;
   from?: DOMRect;
+  initialTypes?: readonly AvailableProjectType[];
   start?: "blank" | "import";
 }
 
 /** What the project dialog opens with once the person has said what to make. */
 interface CreateRequest {
   firstMessage?: FirstMessage;
+  route?: RouteChoices;
   clearDraft?: () => void;
   workspacePath?: string;
   type?: string;
@@ -112,7 +131,8 @@ export function NewGameHost({
   ) => void;
   onOpen: (projectId: string, view?: "design") => void;
 }) {
-  const [open, setOpen] = useState<{ type: string; from?: DOMRect }>();
+  const [open, setOpen] = useState<{ type: string; from?: DOMRect; initialTypes?: readonly AvailableProjectType[] }>();
+  const [route, setRoute] = useState(() => routeDefaults(defaultGameRoute));
   const [creating, setCreating] = useState<CreateRequest>();
   const [creatingBlank, setCreatingBlank] = useState(false);
   const [error, setError] = useState<string>();
@@ -131,7 +151,7 @@ export function NewGameHost({
       if (detail.start === "blank") setCreating({ type: detail.type });
       else if (detail.start === "import") void importFolder();
       else
-        setOpen({ type: detail.type ? projectTypeForCreation(detail.type) : rememberedType(), from: detail.from });
+        setOpen({ type: detail.type ? projectTypeForCreation(detail.type) : rememberedType(), from: detail.from, initialTypes: detail.initialTypes });
     };
     // Leaving for another page, such as Settings from the model picker, closes the
     // dialog; what was typed stays as a draft.
@@ -206,12 +226,18 @@ export function NewGameHost({
         <NewGameDialog
           type={open.type}
           from={open.from}
+          initialTypes={open.initialTypes}
+          route={route}
+          onRoute={setRoute}
           sending={busy}
           error={error}
           onType={chooseType}
           onClose={() => { if (!busy) setOpen(undefined); }}
           onSubmit={(firstMessage, clearDraft) =>
-            setCreating({ firstMessage, clearDraft })
+            setCreating(open.type === gameRoutes.projectType ? {
+              firstMessage: { ...firstMessage, production: { ...route, idea: firstMessage.prompt } },
+              clearDraft, route,
+            } : { firstMessage, clearDraft })
           }
           onBlank={(type) => void createBlank(type)}
           onImport={() => void importFolder()}
@@ -231,10 +257,11 @@ export function NewGameHost({
             setOpen(undefined);
             if (start) {
               creating.clearDraft?.();
+              if (creating.route) setRoute(routeDefaults(defaultGameRoute));
               onCreate(
                 project,
                 start.conversationId,
-                start.prompt,
+                creating.route && project.type === "web-game" ? routePrompt(creating.route, start.prompt) : start.prompt,
                 start.mentions,
                 [],
                 start.mode,
@@ -251,6 +278,9 @@ export function NewGameHost({
 function NewGameDialog({
   type,
   from,
+  initialTypes,
+  route,
+  onRoute,
   sending,
   error,
   onType,
@@ -261,6 +291,9 @@ function NewGameDialog({
 }: {
   type: string;
   from?: DOMRect;
+  initialTypes?: readonly AvailableProjectType[];
+  route: RouteChoices;
+  onRoute: (value: RouteChoices) => void;
   sending: boolean;
   error?: string;
   onType: (type: string) => void;
@@ -270,14 +303,13 @@ function NewGameDialog({
   onImport: () => void;
 }) {
   const { types, failed, retry } = usePluginProjectTypes();
-  const [genre, setGenre] = useState<GameRoutePreset>("towerDefense");
-  const [rendering, setRendering] = useState<string>(GAME_ROUTE_PRESETS.towerDefense.rendering);
-  const [engine, setEngine] = useState<string>(GAME_ROUTE_PRESETS.towerDefense.engine);
-  const gameRoute = type === GAME_ROUTE_TYPE;
-  const pluginTypes = types ?? [];
+  const { genre, rendering, engine } = route;
+  const gameRoute = type === gameRoutes.projectType;
+  const creationType = gameRoute ? "web-game" : type;
+  const pluginTypes = types ?? initialTypes ?? [];
   const needsType =
     !isAppProjectType(type) &&
-    !pluginTypes.some((option) => option.id === type);
+    !types?.some((option) => option.id === type);
   const canImport = !!window.ohMyGameDesktop?.selectProjectDirectory;
   const name = projectTypeChoiceLabel(type, pluginTypes);
   useGrowFrom(from);
@@ -297,7 +329,7 @@ function NewGameDialog({
             size="sm"
             icon={<FilePlus size="sm" />}
             disabled={sending || needsType}
-            onClick={() => onBlank(type)}
+            onClick={() => onBlank(creationType)}
           >
             {t("home.startBlank")}
           </Button>
@@ -341,23 +373,19 @@ function NewGameDialog({
         <div className="new-game-route-fields">
           <Field label={t("newGame.route.genre")}>
             {({ id }) => <Select<GameRoutePreset> id={id} label={t("newGame.route.genre")} value={genre}
-              disabled={sending} options={(Object.keys(GAME_ROUTE_PRESETS) as GameRoutePreset[]).map((value) => ({
-                value, label: t(`newGame.route.${value}`),
-              }))} onChange={(value) => {
-                setGenre(value);
-                setRendering(GAME_ROUTE_PRESETS[value].rendering);
-                setEngine(GAME_ROUTE_PRESETS[value].engine);
-              }} />}
+              disabled={sending} options={gameRoutePresets.map((value) => ({
+                value, label: gameRoutes.presets[value].labels[language],
+              }))} onChange={(value) => onRoute(routeDefaults(value))} />}
           </Field>
           <Field label={t("newGame.route.rendering")}>
             {({ id }) => <Select<string> id={id} label={t("newGame.route.rendering")} value={rendering}
-              disabled={sending} options={["2D", "2.5D", "3D"].map((value) => ({ value, label: value }))}
-              onChange={setRendering} />}
+              disabled={sending} options={gameRoutes.renderingModes.map((value) => ({ value, label: value }))}
+              onChange={(value) => onRoute({ ...route, rendering: value })} />}
           </Field>
           <Field label={t("newGame.route.engine")}>
             {({ id }) => <Select<string> id={id} label={t("newGame.route.engine")} value={engine}
-              disabled={sending} options={GAME_ROUTE_ENGINES.map((value) => ({ value, label: value }))}
-              onChange={setEngine} />}
+              disabled={sending} options={gameRoutes.engines.map((value) => ({ value, label: value }))}
+              onChange={(value) => onRoute({ ...route, engine: value })} />}
           </Field>
         </div>
       ) : null}
@@ -365,7 +393,7 @@ function NewGameDialog({
         key={gameRoute ? "game-route" : "home"}
         draftKey={gameRoute ? "game-route" : "home"}
         typePending={needsType}
-        type={type}
+        type={creationType}
         autoFocus
         placeholder={gameRoute ? t("newGame.route.idea") : typePlaceholder(type)}
         fallbackPrompt={gameRoute ? "Create a small playable first level." : undefined}
@@ -374,17 +402,7 @@ function NewGameDialog({
           onClose();
           window.location.hash = settingsHash("providers");
         }}
-        onSubmit={(message, clearDraft) => onSubmit(gameRoute ? {
-          ...message,
-          prompt: [
-            "Use the Game Route Starter skill and follow the project choices below.",
-            `Genre: ${GAME_ROUTE_PRESETS[genre].genre}`,
-            `Rendering: ${rendering}`,
-            `Engine: ${engine}`,
-            "",
-            message.prompt,
-          ].join("\n"),
-        } : message, clearDraft)}
+        onSubmit={onSubmit}
       />
       {needsType && types ? (
         <p className="home-notice" role="alert">
@@ -443,7 +461,7 @@ export function NewGameCard({
     <button
       type="button"
       className="new-game-card"
-      onClick={(event) => openNewGame({ type, from: event.currentTarget })}
+      onClick={(event) => openNewGame({ type, from: event.currentTarget, initialTypes: pluginTypes })}
     >
       <TypeArt type={type} pluginTypes={pluginTypes} />
       <span className="new-game-card-copy">

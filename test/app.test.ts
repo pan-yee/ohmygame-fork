@@ -20,6 +20,28 @@ const apps: ReturnType<typeof createApp>[] = [];
 afterEach(async () => { await Promise.all(apps.splice(0).map((app) => app.close())); });
 
 describe("daemon", () => {
+  it("scaffolds only opted-in web games and refuses approval without evidence", async () => {
+    const dataDirectory = await mkdtemp(path.join(tmpdir(), "ohmygame-production-"));
+    const app = createApp({ dataDirectory });
+    apps.push(app);
+    const production = { genre: "towerDefense", engine: "Three.js", rendering: "3D", idea: "River valley" };
+    const created = await app.inject({ method: "POST", url: "/projects", payload: { type: "web-game", production } });
+    expect(created.statusCode).toBe(201);
+    const { id, workspacePath } = created.json();
+    const blueprint = JSON.parse(await readFile(path.join(workspacePath, "design/level-blueprint.json"), "utf8"));
+    expect(blueprint).toMatchObject({ ...production, pipeline: "3d", levels: ["level-01"] });
+    expect(blueprint.rules.waves).toHaveLength(3);
+    expect(await readFile(path.join(workspacePath, "starter/mechanics.mjs"), "utf8")).toContain("createLevel");
+    const url = "/projects/" + id + "/production";
+    expect((await app.inject({ method: "GET", url })).json().status).toBe("blocked");
+    for (const score of [9, 10]) {
+      const result = await app.inject({ method: "POST", url: url + "/approve", payload: { score, digest: "a".repeat(64) } });
+      expect(result.statusCode).toBe(score === 10 ? 409 : 400);
+    }
+    const plain = (await app.inject({ method:"POST", url:"/projects", payload:{type:"web-game"} })).json();
+    expect((await app.inject({method:"GET",url:"/projects/"+plain.id+"/production"})).json().status).toBe("unmanaged");
+  });
+
   it("exposes project activity without requiring a conversation event subscription", async () => {
     let finish!: () => void;
     const completion = new Promise<void>((resolve) => { finish = resolve; });

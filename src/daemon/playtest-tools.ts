@@ -1,6 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Type, type TSchema } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 import { Check, Convert, Errors } from "typebox/value";
+import { isDeepStrictEqual } from "node:util";
 import {
   ACT_TOGETHER_MAX_PLAYERS,
   ACT_TOGETHER_MAX_SAMPLE_MS,
@@ -80,6 +81,14 @@ const actionSchema = Type.Union([...inputActions, resetBridgeAction, valueBridge
 /** Every operation but captureFrame, which only a plugin's runtime has: the web runtime's tool as before. */
 const WEB_OPERATIONS = GAME_USE_OPERATIONS.filter((operation) => operation !== "captureFrame");
 
+const assertionsSchema = Type.Object({
+  noRuntimeErrors: Type.Optional(Type.Literal(true, { description: "Fail on browser console errors or failed requests seen in this session." })),
+  state: Type.Optional(Type.Array(Type.Object({
+    path: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { minItems: 1, maxItems: 10 }),
+    equals: Type.Union([Type.Boolean(), Type.Number(), Type.String({ maxLength: 500 }), Type.Null()]),
+  }, { additionalProperties: false }), { minItems: 1, maxItems: 20, description: "Expected values in the game bridge snapshot after the actions. Paths list property names, including numeric array indexes as strings." })),
+}, { minProperties: 1, additionalProperties: false });
+
 /** The tool's input as the code reads it: every field any runtime's schema has. */
 const fullParameters = Type.Object({
   operation: Type.Union(GAME_USE_OPERATIONS.map((operation) => Type.Literal(operation)) as [ReturnType<typeof Type.Literal<GameUseOperation>>]),
@@ -87,6 +96,7 @@ const fullParameters = Type.Object({
   viewport: Type.Optional(viewportSchema),
   sessionId: Type.Optional(Type.String()),
   actions: Type.Optional(Type.Array(actionSchema)),
+  assertions: Type.Optional(assertionsSchema),
   players: Type.Optional(Type.Array(Type.Object({ sessionId: Type.String(), actions: Type.Array(actionSchema) }))),
   samples: Type.Optional(Type.Array(Type.Integer())),
   frame: Type.Optional(Type.Integer()),
@@ -109,6 +119,7 @@ function gameUseParameters(
     viewport: Type.Optional(viewportSchema),
     sessionId: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: "Session returned by open; required for every operation but open and actTogether" })),
     ...(operations.includes("act") ? { actions: Type.Optional(Type.Array(action, { minItems: 1, maxItems: 20, description: "Actions to run; required for act" })) } : {}),
+    ...(path && operations.includes("act") ? { assertions: Type.Optional(assertionsSchema) } : {}),
     ...(operations.includes("actTogether") ? {
       players: Type.Optional(Type.Array(Type.Object({
         sessionId: Type.String({ minLength: 1, maxLength: 100 }),
@@ -189,6 +200,7 @@ export function createGameUseTool(
     executionMode: "sequential",
     execute: async (_toolCallId, input, signal) => {
       if (!driver.available) throw new Error("Game use is not available in this environment");
+      if (input.assertions && (plugin || input.operation !== "act")) throw new Error("Assertions require a web game act call");
       if (!supportsGameUseOperation(driver.capabilities, input.operation)) {
         // Say what's missing, as when a runtime that supports recording has no video.
         if (input.operation === "recordStart" || input.operation === "recordStop") requireCapability(driver, "video", "observation");
@@ -263,9 +275,35 @@ export function createGameUseTool(
         ? await driver.request({ operation: "inspect", sessionId }, signal)
         : await driver.request({ operation: "act", sessionId, actions: supportedActions(driver, requiredActions(input.actions)) }, signal);
       if (result.operation !== "inspect" && result.operation !== "act") throw new Error("Unexpected game use response");
+      if (input.assertions) assertPlaytestSnapshot(result.snapshot, input.assertions);
       return snapshotResult(result.snapshot);
     },
   });
+}
+
+function assertPlaytestSnapshot(snapshot: GameUseSnapshot, assertions: Static<typeof assertionsSchema>): void {
+  const failures: string[] = [];
+  if (assertions.noRuntimeErrors) {
+    const web = snapshot as Partial<PlaytestSnapshot>;
+    if (!Array.isArray(web.logs) || !Array.isArray(web.failedRequests)) {
+      failures.push("Runtime diagnostics are unavailable");
+    } else {
+      failures.push(...web.logs.filter(({ level }) => level === "error").slice(0, 5).map(({ message }) => message));
+      failures.push(...web.failedRequests.slice(0, 5).map(({ url, error }) => `${url}: ${error}`));
+    }
+  }
+  for (const { path, equals } of assertions.state ?? []) {
+    let actual: unknown = snapshot.gameState;
+    for (const segment of path) {
+      actual = actual !== null && typeof actual === "object" && Object.hasOwn(actual, segment)
+        ? (actual as Record<string, unknown>)[segment]
+        : undefined;
+    }
+    if (!isDeepStrictEqual(actual, equals)) {
+      failures.push(`State ${JSON.stringify(path)} expected ${JSON.stringify(equals)}, got ${actual === undefined ? "missing" : JSON.stringify(actual)}`);
+    }
+  }
+  if (failures.length) throw new Error(`Playtest assertions failed:\n${failures.join("\n")}`);
 }
 
 function captureResult(capture: PlaytestCapture) {

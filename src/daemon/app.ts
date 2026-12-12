@@ -1,3 +1,4 @@
+import { routeProduction } from "./route-production.js";
 import { isBrowserUrl } from "../shared/browser.js";
 import { QuestionnaireSettingsStore } from "./questionnaire-settings.js";
 import { FILE_HISTORY_AUTO_CLEAR_DAYS, FileHistorySettingsStore } from "./file-history-settings.js";
@@ -299,6 +300,14 @@ const createProjectSchema = {
     properties: {
       name: { type: "string", maxLength: PUBLISH_GAME_TITLE_MAX_LENGTH },
       type: { type: "string", enum: PROJECT_TYPE_IDS },
+      production: {
+        type: "object", required: ["genre", "rendering", "engine", "idea"], additionalProperties: false,
+        properties: {
+          genre: { type: "string", pattern: "^[a-zA-Z]+$", maxLength: 64 },
+          rendering: { type: "string", enum: ["2D","2.5D","3D"] },
+          engine: { type: "string", maxLength: 64 }, idea: { type: "string", maxLength: 100000 },
+        },
+      },
       exampleId: { type: "string", pattern: EXAMPLE_ID_PATTERN, maxLength: 80 },
       workspacePath: { type: "string", minLength: 1, maxLength: 4096 },
       pluginId: { type: "string", minLength: 1, maxLength: 512 },
@@ -626,6 +635,7 @@ export function createApp(options: AppOptions = {}) {
   };
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const dataDirectory = options.dataDirectory ?? path.join(repositoryRoot, ".data");
+  const production = routeProduction(repositoryRoot, dataDirectory);
   const piAgentDirectory = options.piAgentDirectory ?? process.env.PI_CODING_AGENT_DIR ?? path.join(dataDirectory, "pi-agent");
   const conversationImages = new ConversationImageStore(path.join(dataDirectory, "cache", "conversation-images"));
   const events = new RuntimeEventBus(1_000, (event) => conversationImages.event(event));
@@ -1521,6 +1531,8 @@ export function createApp(options: AppOptions = {}) {
     onTurnEnded: (project, end) => {
       // An agent that wrote the project's own Skills, as when asked to save one: its sessions read them again.
       if (end.changes.some(({ path }) => path.startsWith(".agents/skills/"))) agents.invalidateProjectSessions(project.id);
+      if (end.status === "completed" && end.changes.length > 0)
+        void production.afterTurn(project).catch(error => app.log.warn({ err: error }, "Level playtest blocked"));
       void pluginHooks.notify(project.workspacePath, "turn.completed", {
         conversationId: end.conversationId,
         status: end.status,
@@ -3754,6 +3766,28 @@ export function createApp(options: AppOptions = {}) {
     return reply.code(cause.statusCode).send({ error: cause.message, code: cause.code });
   };
 
+  app.get("/production/available", async () => ({ version: 1 }));
+  app.get<{ Params: { projectId: string } }>("/projects/:projectId/production/enabled", async (request) => {
+    const project = projects.get(request.params.projectId);
+    return { enabled: !!project && !!(await production.managed(project)) };
+  });
+  app.get<{ Params: { projectId: string } }>("/projects/:projectId/production", async (request, reply) => {
+    const project = projects.get(request.params.projectId);
+    if (!project) return reply.code(404).send({ error: "Project not found" });
+    try { return await production.inspect(project); }
+    catch (error) { return { status: "blocked", reason: (error as Error).message }; }
+  });
+  app.post<{ Params: { projectId: string }; Body: { digest: string; score: number } }>(
+    "/projects/:projectId/production/approve", async (request, reply) => {
+      const project = projects.get(request.params.projectId);
+      if (!project) return reply.code(404).send({ error: "Project not found" });
+      if (request.body?.score !== 10 || !/^[a-f0-9]{64}$/.test(request.body?.digest))
+        return reply.code(400).send({ error: "Explicit 10/10 decision required." });
+      if (agents.isProjectBusy(project.id) || building.has(project.id))
+        return reply.code(409).send({ error: "Wait for the project to finish." });
+      try { return await production.inspect(project, request.body.digest); }
+      catch (error) { return reply.code(409).send({ error: (error as Error).message }); }
+    });
   app.post<{ Body: CreateProjectRequest }>("/projects", { schema: createProjectSchema }, async (request, reply) => {
     try {
       if (request.body?.exampleId) {
@@ -3797,7 +3831,13 @@ export function createApp(options: AppOptions = {}) {
         await projects.storeSettings(project.id);
         return reply.code(201).send(project);
       }
+      const start = request.body?.production && kindRequested === "web-game" && !request.body.workspacePath
+        ? await production.prepare(request.body.production) : undefined;
       const project = await projects.create(request.body?.name, kindRequested, request.body?.workspacePath);
+      if (start) {
+        try { await start(project); }
+        catch (error) { await projects.delete(project.id); throw error; }
+      }
       return reply.code(201).send(project);
     } catch (cause) {
       if (cause instanceof ProjectWorkspaceError) {
@@ -5672,6 +5712,8 @@ export function createApp(options: AppOptions = {}) {
       const project = projects.get(request.params.projectId);
       if (!project) return reply.code(404).send({ error: "Project not found" });
       if (project.pluginType?.preview === "native") return reply.code(409).send({ error: "This project runs outside OhMyGame. Follow its plugin's publishing workflow." });
+      try { await production.requireApproval(project); }
+      catch (error) { return reply.code(409).send({ error: (error as Error).message }); }
       if (!localPublisher && request.body.accessToken === LOCAL_DEBUG_ACCESS_TOKEN) {
         return reply.code(401).send({ error: "Local debug sign-in is unavailable outside local development" });
       }
@@ -5690,6 +5732,8 @@ export function createApp(options: AppOptions = {}) {
         // The game is built and checked first, then packaged once its record exists, so a
         // published build can name the game for cloud saves.
         const prepared = localDebug ? undefined : await artifacts.prepare(project, cover, request.body.multiplayer);
+        try { await production.requireApproval(project); }
+        catch (error) { await prepared?.dispose(); throw error; }
         let archive: GameArchive | undefined;
         const result = await publisher.publish(
           project,
