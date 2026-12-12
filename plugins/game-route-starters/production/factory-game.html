@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="LANGUAGE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title></title><style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 45% 40%,#183853,#0a162b 75%);color:#fff6d7;font:600 16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;height:100dvh;padding:clamp(8px,2vmin,24px);text-align:center}
+h1{font-size:clamp(18px,3vmin,32px);margin:0;max-width:95%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#status{color:#75e4cf;font-variant-numeric:tabular-nums;margin:5px 0;white-space:pre-wrap}
+#stage{position:relative;min-height:0;flex:1;width:100%;max-width:1024px;isolation:isolate}canvas{display:block;position:absolute;inset:0;touch-action:none}
+button{cursor:pointer;font:inherit;touch-action:manipulation;border:none;background:#ffd080;color:#15283d;border-radius:14px;padding:10px 15px}button:disabled{opacity:.52}button:active{filter:brightness(.82)}
+#stage button{position:absolute;transform:translate(-50%,-50%);background:transparent;padding:0;color:white;font-size:clamp(15px,3vmin,32px);text-shadow:0 1px 4px #07192f}
+#stage button:hover{background:#fff2}#stage button[id^=card]{color:#142b47;text-shadow:none}#hint{font-size:clamp(12px,1.95vmin,16px);margin:6px 0 14px;color:#c1d5e7}
+#controls{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}#restart{background:#34516e;color:white}
+#result:not(:empty){position:fixed;top:45%;background:#102239ed;border:1px solid #81ebd4;color:#92f6dc;border-radius:20px;padding:20px 36px;font-size:28px;pointer-events:none}
+@media(max-height:490px){body{display:grid;grid-template-columns:1fr 2fr;grid-template-rows:auto auto auto auto;align-content:center}#stage{grid-area:1/2/5/3;height:94dvh}#result{left:50%}}
+</style></head><body><h1 id="title"></h1><div id="status"></div><div id="stage"></div><div id="result"></div><div id="hint"></div><div id="controls"></div>
+<script id="brief" type="application/json">BRIEF_JSON</script><script>GAME_CODE</script></body></html>

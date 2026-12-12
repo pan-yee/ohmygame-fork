@@ -64,7 +64,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(projectType = "web-game", fallbackPrompt?: string) {
+async function render(projectType = "web-game", fallbackPrompt?: string, routeStart?: {allowLocal:boolean;label:string}) {
   await act(async () =>
     root.render(
       <ProjectPromptCreator
@@ -72,6 +72,7 @@ async function render(projectType = "web-game", fallbackPrompt?: string) {
         draftKey={draftKey}
         placeholder="Describe the game"
         fallbackPrompt={fallbackPrompt}
+        routeStart={routeStart}
         onSubmit={onSubmit}
       />,
     ),
@@ -105,6 +106,22 @@ async function mention(text: string, name: string) {
 }
 
 describe("Home prompt box", () => {
+  it("keeps an empty route local and never drops an idea when no model is connected", async () => {
+    await render("web-game", undefined, { allowLocal: true, label: "Start building" });
+    await send();
+    expect(onSubmit.mock.calls[0]?.[0].prompt).toBe("");
+    await type("Build a midnight forest");
+    await send();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(promptText(container)).toBe("Build a midnight forest");
+  });
+
+  it("requires a model and idea for an engine port", async () => {
+    await render("web-game", undefined, { allowLocal: false, label: "Start building" });
+    await send();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("can submit a starter without a typed idea and prefers the person's text", async () => {
     models = [{ provider: "openai", providerName: "OpenAI", id: "test", name: "Test", reasoningLevels: [] }];
     await render("web-game", "Create a small playable first level.");

@@ -26,6 +26,24 @@ export default defineConfig({
   plugins: [
     canvasValidatorPlugin(),
     react(),
+    {
+      name: "local-factory-bridge",
+      apply: "serve",
+      async configureServer({ config }) {
+        // A studio opened before the upgrade can keep managing its own projects.
+        if (config.env.VITE_LOCAL_FACTORY_BRIDGE !== "1" || config.server.port !== 43120) return;
+        const target = "http://127.0.0.1:43111";
+        const probe = (url: string) => fetch(url, { signal: AbortSignal.timeout(1500) });
+        const api = await probe("http://127.0.0.1:43110/game-factory").catch(() => undefined);
+        if (api?.status !== 404) return;
+        const bridge = await probe(target + "/health").then((r) => r.json()).catch(() => undefined);
+        if (bridge?.service !== "ohmygame-local-factory") return;
+        config.server.proxy = {
+          "/api/game-factory": { target, rewrite: (path) => path.replace(/^\/api/, "") },
+          ...config.server.proxy,
+        };
+      },
+    },
     sentryAuthToken
       ? sentryVitePlugin({
           org: "whitetower-hk-limited",

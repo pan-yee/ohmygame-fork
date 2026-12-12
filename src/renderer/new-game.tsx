@@ -9,6 +9,7 @@ import type {
 } from "../shared/contracts.js";
 import { projectTypeForCreation } from "../shared/project-runtime.js";
 import { FilePlus, FolderOpen, Plug } from "./icons.js";
+import { useRouteGeneration, type GenerationEngine } from "./route-generation.js";
 import {
   pickProjectFolder,
   ProjectCreateDialog,
@@ -40,13 +41,17 @@ const gameRoutePresets = Object.keys(gameRoutes.presets) as GameRoutePreset[];
 const defaultGameRoute = gameRoutePresets[0]!;
 
 function routeDefaults(genre: GameRoutePreset) {
-  const { rendering, engine } = gameRoutes.presets[genre];
-  return { genre, rendering, engine };
+  return { genre, rendering: gameRoutes.presets[genre].rendering, engine: "Three.js" };
 }
 
 type RouteChoices = ReturnType<typeof routeDefaults>;
 
-function routePrompt({ genre, rendering, engine }: RouteChoices, idea: string): string {
+function routePrompt({ genre, rendering, engine }: RouteChoices, idea: string, prepared = false): string {
+  if (engine === "Godot 4") return [
+    "Continue the verified Godot 4 camp prototype already in this project. Read project.godot, game_spec.json and qa_report.json. Only work on level 01.",
+    idea,
+    "Use local assets or existing subscriptions. Do not make paid calls. Run the Godot checks after changes, fix failures, and show evidence for human approval before expanding. Do not publish.",
+  ].join("\n");
   return [
     "Follow the final project choices below. Use the game-route-starter skill if available.",
     `Genre: ${gameRoutes.presets[genre].labels.en}`,
@@ -55,6 +60,10 @@ function routePrompt({ genre, rendering, engine }: RouteChoices, idea: string): 
     "",
     idea,
     "",
+    ...(prepared ? [
+      "Continue in this existing project. The tested reference is index.html. Read game_spec.json, qa_report.json and the prototype field in design/level-blueprint.json. Its tests cover the starter only.",
+      "First break the idea down into rules, assets and acceptance cases. Adapt the starter sources when available. Implement the chosen target engine, including porting the reference if needed. Keep index.html playable and build the candidate in dist/. Use approved tools only, without purchases or publishing.",
+    ] : []),
     "Read design/level-blueprint.json, data/level-01.json and starter/mechanics.mjs first. Adapt the proposed mechanics to the user's idea. Use local assets or existing subscription tools only. No paid APIs.",
     "Follow design/production.md. Build only level-01. Check routeSupport and implement a real graphics adapter if needed. Convert blueprint.playtest and previousBenchmark.regressionChecks into desktop and touch cases. Record structured observations and all blockers.",
     "Run the blueprint verify command after building dist. Read review/status.json on failure, fix the cause and retry up to three times within this task. Never bypass a failed check or self-approve. Run check_first_level and present the package and evidence for explicit approval.",
@@ -236,12 +245,16 @@ export function NewGameHost({
           onClose={() => { if (!busy) setOpen(undefined); }}
           onSubmit={(firstMessage, clearDraft) =>
             setCreating(open.type === gameRoutes.projectType ? {
-              firstMessage: { ...firstMessage, production: { ...route, idea: firstMessage.prompt } },
-              clearDraft, route,
+              firstMessage: { ...firstMessage, production: firstMessage.production ?? { ...route, idea: firstMessage.prompt } },
+              clearDraft, route: firstMessage.production ? { ...route, ...firstMessage.production, genre: firstMessage.production.genre as GameRoutePreset } : route,
             } : { firstMessage, clearDraft })
           }
           onBlank={(type) => void createBlank(type)}
           onImport={() => void importFolder()}
+          onImported={(project) => {
+            setOpen(undefined);
+            onOpen(project.id, createdProjectView(project.type));
+          }}
         />
       ) : null}
       {/* The project dialog shows only for what needs the person when a prompt starts it. */}
@@ -262,7 +275,7 @@ export function NewGameHost({
               onCreate(
                 project,
                 start.conversationId,
-                creating.route && project.type === "web-game" ? routePrompt(creating.route, start.prompt) : start.prompt,
+                creating.route && (project.type === "web-game" || creating.route.engine === "Godot 4") ? routePrompt(creating.route, start.prompt, !!creating.firstMessage?.preparedProject) : start.prompt,
                 start.mentions,
                 [],
                 start.mode,
@@ -282,13 +295,14 @@ function NewGameDialog({
   initialTypes,
   route,
   onRoute,
-  sending,
+  sending: creating,
   error,
   onType,
   onClose,
   onSubmit,
   onBlank,
   onImport,
+  onImported,
 }: {
   type: string;
   from?: DOMRect;
@@ -302,11 +316,19 @@ function NewGameDialog({
   onSubmit: (message: FirstMessage, clearDraft: () => void) => void;
   onBlank: (type: string) => void;
   onImport: () => void;
+  onImported: (project: ProjectState) => void;
 }) {
   const { types, failed, retry } = usePluginProjectTypes();
   const { genre, rendering, engine } = route;
   const gameRoute = type === gameRoutes.projectType;
-  const creationType = gameRoute ? "web-game" : type;
+  const generationEngine: GenerationEngine = engine === "Godot 4" ? "godot" : engine === "WebGL" ? "webgl" : "route";
+  const generation = useRouteGeneration(gameRoute, route, generationEngine, onImported, onSubmit, creating);
+  const sending = creating || generation.pending;
+  const viewingRun = gameRoute && !!generation.run;
+  const godot = gameRoute && (generation.run ? generation.run.engine === "godot" : generationEngine === "godot");
+  const creationType = godot ? "ohmygame/godot:godot-game" : gameRoute ? "web-game" : type;
+  const targetEngine = generation.run?.route?.targetEngine ?? (viewingRun ? "Three.js" : engine);
+  const reference = (viewingRun ? !!generation.run?.route : generationEngine === "route") && targetEngine !== "Three.js";
   const pluginTypes = types ?? initialTypes ?? [];
   const needsType =
     !isAppProjectType(type) &&
@@ -319,9 +341,9 @@ function NewGameDialog({
       open
       size="lg"
       className="new-game-dialog"
-      onClose={onClose}
+      onClose={() => { if (!sending) onClose(); }}
       title={name}
-      description={typeHint(type, pluginTypes)}
+      description={gameRoute ? t(reference ? "gameFactory.reference" : "gameFactory.description", {engine: targetEngine}) : typeHint(type, pluginTypes)}
       media={<TypeArt type={type} pluginTypes={pluginTypes} />}
       footer={
         <>
@@ -345,6 +367,7 @@ function NewGameDialog({
               {t("home.importFolder")}
             </Button>
           ) : null}
+          {gameRoute && generation.actions}
         </>
       }
     >
@@ -370,45 +393,55 @@ function NewGameDialog({
           ),
         )}
       </div>
-      {gameRoute ? (
+      {gameRoute && !viewingRun ? (
         <div className="new-game-route-fields">
           <Field label={t("newGame.route.genre")}>
             {({ id }) => <Select<GameRoutePreset> id={id} label={t("newGame.route.genre")} value={genre}
               disabled={sending} options={gameRoutePresets.map((value) => ({
                 value, label: gameRoutes.presets[value].labels[language],
-              }))} onChange={(value) => onRoute(routeDefaults(value))} />}
+              }))} onChange={(value) => { onRoute(routeDefaults(value)); }} />}
           </Field>
           <Field label={t("newGame.route.rendering")}>
             {({ id }) => <Select<string> id={id} label={t("newGame.route.rendering")} value={rendering}
               disabled={sending} options={gameRoutes.renderingModes.map((value) => ({ value, label: value }))}
-              onChange={(value) => onRoute({ ...route, rendering: value })} />}
+              onChange={(value) => { onRoute({ ...route, rendering: value, engine: generationEngine === "route" ? engine : "Three.js" }); }} />}
           </Field>
           <Field label={t("newGame.route.engine")}
-            hint={rendering === "3D" && !["Three.js", "Babylon.js", "React Three Fiber"].includes(engine)
-              ? t("newGame.route.adapter")
-              : rendering === gameRoutes.presets[genre].rendering && engine === gameRoutes.presets[genre].engine
-                ? t("newGame.route.recommended") : t("newGame.route.custom")}>
+            hint={reference && rendering === "3D" && !["Three.js","Babylon.js","React Three Fiber"].includes(engine)
+              ? t("newGame.route.adapter") : undefined}>
             {({ id }) => <Select<string> id={id} label={t("newGame.route.engine")} value={engine}
-              disabled={sending} options={gameRoutes.engines.map((value) => ({ value, label: value }))}
-              onChange={(value) => onRoute({ ...route, engine: value })} />}
+              disabled={sending} options={[
+                ...gameRoutes.engines.map((value) => ({ value, label: value })),
+                ...(genre === "towerDefense" ? ["WebGL","Godot 4"].map((value) => ({
+                  value, label: value, description: t("gameFactory.defaultTitle")
+                })) : []),
+              ]}
+              onChange={(value) => onRoute({ ...route, engine: value,
+                rendering: value === "WebGL" || value === "Godot 4" ? "3D" : rendering })} />}
           </Field>
         </div>
       ) : null}
-      <ProjectPromptCreator
-        key={gameRoute ? "game-route" : "home"}
-        draftKey={gameRoute ? "game-route" : "home"}
-        typePending={needsType}
-        type={creationType}
-        autoFocus
-        placeholder={gameRoute ? t("newGame.route.idea") : typePlaceholder(type)}
-        fallbackPrompt={gameRoute ? "Create a small playable first level." : undefined}
-        disabled={sending}
-        onConnectModel={() => {
-          onClose();
-          window.location.hash = settingsHash("providers");
-        }}
-        onSubmit={onSubmit}
-      />
+      {gameRoute && generation.body}
+      {(!gameRoute || generation.canStart) && (
+        <ProjectPromptCreator
+          key={gameRoute ? "game-route" : "home"}
+          draftKey={gameRoute ? "game-route" : "home"}
+          typePending={needsType}
+          type={creationType}
+          autoFocus
+          placeholder={gameRoute ? t(reference || !generation.ready ? "gameFactory.requiredIdea" : "newGame.route.idea") : typePlaceholder(type)}
+          routeStart={gameRoute ? {
+            allowLocal: generation.ready && !reference,
+            label: t(viewingRun ? "gameFactory.continue" : "gameFactory.start"),
+          } : undefined}
+          disabled={sending || (gameRoute && (generation.loading || (!generation.ready && generationEngine !== "route")))}
+          onConnectModel={() => {
+            onClose();
+            window.location.hash = settingsHash("providers");
+          }}
+          onSubmit={gameRoute ? generation.start : onSubmit}
+        />
+      )}
       {needsType && types ? (
         <p className="home-notice" role="alert">
           {t("newGame.unavailableType")}

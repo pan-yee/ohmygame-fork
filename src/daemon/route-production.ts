@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import type { ProjectState, ProductionRoute } from "../shared/contracts.js";
+import type { FactoryRun } from "../shared/game-factory.js";
 import { productionPlan } from "./production-plan.js";
 import { checkFirstLevel } from "./first-level-review.js";
 
@@ -38,18 +39,36 @@ export function routeProduction(root: string, data: string) {
   const record = (p: ProjectState) => path.join(library, p.id + ".json");
   const managed = async (p: ProjectState) => optional(record(p));
 
-  async function prepare(route: ProductionRoute) {
+  async function prepare(
+    route: ProductionRoute,
+    seed?: FactoryRun,
+    report?: Buffer,
+  ) {
     const config = await optional(path.join(plugin, "routes.json"));
     const recipe = (
       await optional(path.join(plugin, "production/recipes.json"))
     )?.[route.genre];
     if (
       !recipe?.rules ||
-      !config?.engines.includes(route.engine) ||
+      !(
+        config?.engines.includes(route.engine) ||
+        (seed && !seed.route && route.engine === "WebGL")
+      ) ||
       !config.renderingModes.includes(route.rendering)
     )
       throw new Error(
         "Unsupported production route or missing starter plugin.",
+      );
+    if (
+      seed &&
+      (seed.engine !== "webgl" ||
+        route.genre !== (seed.route?.genre ?? "towerDefense") ||
+        route.rendering !== (seed.route?.rendering ?? "3D") ||
+        (!seed.route && route.engine !== "WebGL") ||
+        (seed.route && route.engine === "WebGL"))
+    )
+      throw new Error(
+        "The selected route does not match the verified prototype.",
       );
     const pipeline = route.rendering.toLowerCase();
     const guide =
@@ -99,7 +118,9 @@ export function routeProduction(root: string, data: string) {
       defaults.rendering === route.rendering;
     const adapter =
       pipeline === "3d" &&
-      !["Three.js", "React Three Fiber", "Babylon.js"].includes(route.engine);
+      !["Three.js", "React Three Fiber", "Babylon.js", "WebGL"].includes(
+        route.engine,
+      );
     const script = path.join(plugin, "production/check.mjs");
     await readFile(script);
     const guideText = await readFile(path.join(plugin, "production/guide.md"));
@@ -113,12 +134,30 @@ export function routeProduction(root: string, data: string) {
       write: false,
     });
     const mechanics = bundle.outputFiles[0]!.contents;
+    const verifiedRules =
+      seed?.route && report && JSON.parse(report.toString("utf8")).rules;
+    const rules = verifiedRules ?? recipe.rules;
     return async (p: ProjectState) => {
       const blueprint = {
         schemaVersion: 1,
         ...route,
         pipeline,
         ...recipe,
+        rules,
+        ...(seed && {
+          prototype: {
+            id: seed.id,
+            seed: seed.seed,
+            waves: seed.waves,
+            engine: seed.route ? "Three.js" : "WebGL",
+            entry: "index.html",
+            report: "qa_report.json",
+            spec: "game_spec.json",
+            targetEngine: route.engine,
+            requiresPort: seed.route ? route.engine !== "Three.js" : false,
+            approved: false,
+          },
+        }),
         levels: ["level-01"],
         routeSupport: adapter
           ? "requires-3d-adapter"
@@ -191,7 +230,22 @@ export function routeProduction(root: string, data: string) {
         { flag: "wx" },
       );
       await save("design/level-blueprint.json", blueprint);
-      await save("data/level-01.json", recipe.rules);
+      // The generated HTML is the tested reference. Only a new, verified
+      // candidate in dist can enter first-level review.
+      if (seed?.route) {
+        for (const file of [
+          "factory-game.mjs",
+          "factory-game.html",
+          "recipes.json",
+        ]) {
+          await writeFile(
+            path.join(p.workspacePath, "starter", file),
+            await readFile(path.join(plugin, "production", file)),
+            { flag: "wx" },
+          );
+        }
+      }
+      await save("data/level-01.json", rules);
       await save("design/playtest.json", {
         version: 2,
         cases: [],

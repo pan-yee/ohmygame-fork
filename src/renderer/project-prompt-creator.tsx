@@ -55,11 +55,12 @@ function presetIdea(type: string, current: string): string {
  * Home's prompt box. Sending hands the prompt to the new-project dialog as the
  * first message; the project is created there, and the dialog clears the draft.
  */
-export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, disabled: creating = false, type, typePending = false, autoFocus = false, onConnectModel, onSubmit }: {
+export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, routeStart, disabled: creating = false, type, typePending = false, autoFocus = false, onConnectModel, onSubmit }: {
   /** Each start page keeps its own unsent prompt while the user visits projects. */
   draftKey: string;
   placeholder: string;
   fallbackPrompt?: string;
+  routeStart?: {allowLocal: boolean; label: string};
   disabled?: boolean;
   type: string;
   typePending?: boolean;
@@ -178,13 +179,18 @@ export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, di
     return offered.plugins.filter((plugin) => plugin.off && mentioned.some((mention) => mention.name === plugin.name && mention.marketplaceId === plugin.marketplaceId));
   }
 
+  const hasIdea = !!prompt.trim() || attachments.length > 0;
+  const localOnly = !!routeStart?.allowLocal && !hasIdea;
+  const cannotSubmit = creating || typePending || savingDefaults ||
+    (!localOnly && ((!hasIdea && !fallbackPrompt) || needsModel || (!!routeStart && !selectedModel)));
+
   function submit(): void {
     if (matchesPlanCommand(prompt)) {
       togglePlanning();
       return;
     }
     const submittedPrompt = prompt.trim() || fallbackPrompt || "";
-    if ((!submittedPrompt && attachments.length === 0) || creating || typePending || needsModel) return;
+    if (cannotSubmit) return;
     const turnOn = pluginsToTurnOn(submittedPrompt);
     const submittedDraft = draft;
     onSubmit({
@@ -305,7 +311,11 @@ export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, di
               onReasoningChange={(next) => { if (selectedModel) void saveDefaults(selectedModel, { reasoningLevel: next }); }}
               onNativeReasoningChange={(next) => { if (selectedModel) void saveDefaults(selectedModel, { nativeReasoningLevel: next }); }}
             />
-            <button
+            {routeStart ? (
+              <Button variant="primary" type="submit" disabled={cannotSubmit}>
+                {routeStart.label}
+              </Button>
+            ) : <button
               className="icon-button send-button"
               type="submit"
               disabled={(!prompt.trim() && !fallbackPrompt && attachments.length === 0) || creating || typePending || needsModel}
@@ -313,12 +323,12 @@ export function ProjectPromptCreator({ draftKey, placeholder, fallbackPrompt, di
               aria-label={t("creator.create")}
             >
               {creating ? <Spinner size="sm" /> : <ArrowUp size="sm" />}
-            </button>
+            </button>}
           </>
         )}
         content={<>
           {needsModel ? <div className="creator-connect-model" role="status">
-            <span>{t("newGame.connectModel")}</span>
+            <span>{t(routeStart?.allowLocal ? "gameFactory.noModel" : "newGame.connectModel")}</span>
             <Button size="sm" variant="primary" onClick={onConnectModel}>{t("newGame.connectModelAction")}</Button>
           </div> : null}
           <AttachmentStrip items={attachments} onRemove={(id) => setAttachments((items) => items.filter((attachment) => attachment.id !== id))} />

@@ -21,6 +21,8 @@ import "./project-create-dialog.css";
 
 /** What Home's prompt box hands over: it becomes the project's first message. */
 export interface FirstMessage {
+  /** The route already imported the validated starter. Start the first conversation in it. */
+  preparedProject?: ProjectState;
   production?: import("../shared/contracts.js").ProductionRoute;
   prompt: string;
   mentions: PluginMention[];
@@ -202,6 +204,7 @@ export function ProjectCreateDialog({
     setCreating(true);
     setError(undefined);
     try {
+      if (firstMessage?.preparedProject && type !== preferred) throw new Error(t("createDialog.incompatiblePlugins"));
       if (!offered(type)) throw new Error(t("createDialog.incompatiblePlugins"));
       const input = {
         ...(name.trim() ? { name: name.trim() } : {}),
@@ -214,7 +217,7 @@ export function ProjectCreateDialog({
       if (!mounted.current) return;
       // Retrying after a failure reuses the project, unless the choices changed.
       const key = JSON.stringify(input);
-      if (created.current?.key !== key) created.current = { key, project: await createProject(input) };
+      if (created.current?.key !== key) created.current = { key, project: firstMessage?.preparedProject ?? await createProject(input) };
       const project = created.current.project;
       // Turning them on, and the type's plugin with the project, allows what they ask for.
       for (const plugin of turnOn) await setProjectPlugin(project.id, plugin.id, true);
@@ -271,6 +274,7 @@ export function ProjectCreateDialog({
               onChange={(event) => setPrompt(event.target.value)} />}
           </Field>
         ) : null}
+        {firstMessage?.preparedProject ? <p>{firstMessage.preparedProject.name}</p> : <>
         <Field label={t("common.name")}>
           {(props) => <Input {...props} value={name} maxLength={120} disabled={creating}
             placeholder={firstMessage ? t("createDialog.namedFromPrompt") : defaultProjectName(projectKind.type)}
@@ -298,6 +302,7 @@ export function ProjectCreateDialog({
             </div>
           )}
         </Field>
+        </>}
         {folderError ? (
           <p className="new-project-error" role="alert">
             {folderError}

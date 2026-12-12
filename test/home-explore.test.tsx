@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExampleSummary } from "../src/shared/examples.js";
 import { EXAMPLE_DOWNLOAD_UNAVAILABLE } from "../src/shared/examples.js";
+import { factoryStages, type FactoryRun } from "../src/shared/game-factory.js";
 
 const examples: ExampleSummary[] = [
   ...["circuit", "tidal", "ember", "wetland"].map((id) => ({ id, type: "web-game" as const, name: id, description: "" })),
@@ -18,6 +19,7 @@ vi.doMock(path.resolve("src/renderer/runtime-connection.ts"), async (original) =
 }));
 vi.doMock(path.resolve("src/renderer/api.ts"), async (original) => ({
   ...(await original<typeof import("../src/renderer/api.js")>()),
+  request: factoryRequest,
   listProjects: async () => projects,
   listProjectTypes: () => listTypes(),
   listPluginStarters: async () => ({ plugins: [], commands: [] }),
@@ -44,6 +46,7 @@ const created = { id: "maze", name: "Maze", type: "web-game", updatedAt: "2026-1
 let projects: typeof created[] = [];
 let projectTypes: import("../src/renderer/api.js").AvailableProjectType[] = [];
 const listTypes = vi.fn(async () => projectTypes);
+const factoryRequest = vi.fn();
 const getCapabilities = vi.fn(async () => ({ plugins: [], skills: [] }));
 const createProject = vi.fn(async (_input: unknown): Promise<typeof created> => created);
 const playExample = vi.fn(async (_id: string) => ({ url: "about:blank#example" }));
@@ -68,11 +71,98 @@ const { PLUGIN_TYPE_IMAGE, TYPE_IMAGES } = await import("../src/renderer/project
 let root: ReturnType<typeof createRoot> | undefined;
 let container: HTMLDivElement | undefined;
 
+it("starts an offline run, resumes a failed check and only imports a verified project after saving", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const onOpen = vi.fn();
+  const onCreate = vi.fn();
+  const save = vi.fn(async () => {}).mockRejectedValueOnce(new Error("Save conflict"));
+  const brief = { title: "Tower defense · 2D", route:{genre:"towerDefense",rendering:"2D",locale:"en",targetEngine:"Three.js"}, engine: "webgl", waves: 4, retries: 0, seed: 731 } as const;
+  const running: FactoryRun = {
+    ...brief, id: "camp", createdAt: "2026-12-11T01:23:12Z", status: "running", stages: { spec: "running" }, assets: [],
+  };
+  const verified: FactoryRun = {
+    ...running, status: "succeeded", packagePath: "/local/game.zip",
+    stages: { ...Object.fromEntries(factoryStages.map((stage) => [stage, "succeeded"])), spec: "cached" },
+    assets: [{ name: "camp.glb", bytes: 8192, triangles: 72, sha256: "a".repeat(64) }],
+  };
+  let runs: FactoryRun[] = [];
+  factoryRequest.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url === "/game-factory/camp/import") return created;
+    if (init.method !== "POST") return { available: true, runs };
+    const run = url.endsWith("/resume") ? verified : running;
+    runs = [run];
+    return run;
+  });
+  projectTypes = [{id:"pan-yee/game-route-starters:route", title:"Game route starters",plugin:{id:"pan-yee/game-route-starters",version:"0.2.0"}}];
+  await renderHome({ save, onOpen, onCreate });
+  const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find((item) => item.textContent === text);
+  await act(async () => openNewGame({ type: "pan-yee/game-route-starters:route" }));
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.querySelector('.new-game-dialog')?.textContent).not.toContain("Game Factory");
+  expect(button("Auto-generate")).toBeUndefined();
+  expect(button("Use agent")).toBeUndefined();
+  expect(document.querySelector(".prompt-stand-in")).not.toBeNull();
+  await act(async () => button("Send prompt")!.click());
+  const start = factoryRequest.mock.calls.find(([url, init]) => url === "/game-factory" && init.method === "POST");
+  expect(JSON.parse(start?.[1].body)).toEqual(brief);
+  expect(button("Import as new project")).toBeUndefined();
+  expect(button("Resume run")).toBeUndefined();
+  expect(document.querySelector(".factory-results")?.textContent).toContain("Running");
+  runs = [{ ...running, status: "blocked", error: "Missing browser", stages: { qa: "blocked" } }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(document.querySelector(".route-generation [role=alert]")?.textContent).toContain("Missing browser");
+  expect(button("Import as new project")).toBeUndefined();
+  await act(async () => button("Resume run")!.click());
+  expect(factoryRequest).toHaveBeenCalledWith("/game-factory/camp/resume", { method: "POST", body: "{}" });
+  expect(document.querySelector(".route-generation")?.textContent).toContain("Reused");
+  expect(document.querySelector(".route-generation")?.textContent).toContain("/local/game.zip");
+  expect(document.querySelector(".route-generation table")?.textContent).toContain("camp.glb");
+  expect(document.querySelector(".route-generation [role=alert]")?.textContent).toContain("Save conflict");
+  expect(factoryRequest).not.toHaveBeenCalledWith("/game-factory/camp/import", expect.anything());
+  await act(async () => button("New run")!.click());
+  expect(button("Send prompt")).toBeDefined();
+  await act(async () => document.querySelector<HTMLButtonElement>('.route-generation [aria-label="Run history"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[role="option"]')!.click());
+  await act(async () => button("Recheck")!.click());
+  expect(factoryRequest.mock.calls.filter(([url]) => url === "/game-factory/camp/resume")).toHaveLength(2);
+  expect(onCreate).not.toHaveBeenCalled();
+  expect(factoryRequest).not.toHaveBeenCalledWith("/game-factory/camp/import", expect.anything());
+  await act(async () => {button("Send prompt")!.click();button("Send prompt")!.click();});
+  expect(factoryRequest).toHaveBeenCalledWith("/game-factory/camp/import", {method:"POST",body:JSON.stringify({engine:"Three.js",idea:"Make a maze"})});
+  expect(onCreate).toHaveBeenCalledTimes(1);
+  expect(onCreate).toHaveBeenCalledWith(created,"first",expect.stringContaining("Continue in this existing project"),[],[],"normal",[]);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(document.querySelector(".route-generation")).toBeNull();
+});
+
+it("keeps agent creation available in the route dialog without offline generation", async () => {
+  projectTypes = [{id:"pan-yee/game-route-starters:route", title:"Game route starters",plugin:{id:"pan-yee/game-route-starters",version:"0.2.0"}}];
+  factoryRequest.mockResolvedValue({ available: false, runs: [] });
+  await renderHome();
+  await act(async () => openNewGame({ type: "general" }));
+  const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+    .find((item) => item.textContent === text);
+  expect(button("Game Factory")).toBeUndefined();
+  await act(async () => button("Web Game")!.click());
+  expect(button("Game Factory")).toBeUndefined();
+  await act(async () => button("Game route starters")!.click());
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.querySelector('.new-game-dialog')?.textContent).not.toContain("Game Factory");
+  expect(button("Auto-generate")).toBeUndefined();
+  expect(button("Use agent")).toBeUndefined();
+  expect(document.querySelector(".route-generation")?.textContent).toContain("Automatic generation is not configured");
+  expect(button("Build and test")).toBeUndefined();
+  expect(button("Send prompt")).toBeDefined();
+  expect(document.querySelector(".prompt-stand-in")?.getAttribute("data-type")).toBe("web-game");
+});
+
 it("creates a Web game with the final choices from the game route card", async () => {
   projectTypes = [{
     id: "pan-yee/game-route-starters:route", title: "Game route starters",
     plugin: { id: "pan-yee/game-route-starters", version: "0.2.0" },
   }];
+  factoryRequest.mockResolvedValue({ available: true, runs: [] });
   createProject.mockClear();
   const onCreate = vi.fn();
   await renderHome({ onCreate });
@@ -80,6 +170,7 @@ it("creates a Web game with the final choices from the game route card", async (
     .find((candidate) => candidate.textContent?.includes("Game route starters"))!;
   expect(document.querySelector(".new-game-route-fields")).toBeNull();
   await act(async () => card.click());
+  expect(document.querySelector(".new-game-dialog .ui-segmented")).toBeNull();
   const select = (label: string) => document.querySelector<HTMLButtonElement>(`.new-game-route-fields [aria-label="${label}"]`)!;
   const choose = async (label: string, value: string) => {
     await act(async () => select(label).click());
@@ -88,11 +179,15 @@ it("creates a Web game with the final choices from the game route card", async (
     await act(async () => option.click());
   };
   expect(select("Rendering").textContent).toBe("2D");
-  expect(select("Engine").textContent).toBe("Phaser");
+  expect(select("Engine").textContent).toBe("Three.js");
   await choose("Game genre", "Miniature world");
   expect(select("Rendering").textContent).toBe("3D");
   expect(select("Engine").textContent).toBe("Three.js");
+  expect(select("Game genre").textContent).toBe("Miniature world");
+  expect(document.querySelector<HTMLInputElement>('.route-generation input[name="title"]')?.value).toBe("Miniature world · 3D");
+  expect(document.querySelector('.route-generation input[name="waves"]')).toBeNull();
   await choose("Game genre", "Tower defense");
+  await choose("Engine", "Phaser");
   await choose("Rendering", "3D");
   expect(document.querySelector(".new-game-route-fields")?.textContent).toContain("Requires a 3D renderer");
   await choose("Engine", "Three.js");
@@ -105,17 +200,22 @@ it("creates a Web game with the final choices from the game route card", async (
   expect(select("Engine").textContent).toBe("Three.js");
   const send = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
     .find((item) => item.textContent === "Send prompt")!;
-  await act(async () => send.click());
-  expect(createProject).toHaveBeenCalledWith({ type: "web-game",
-    production: { genre: "towerDefense", rendering: "3D", engine: "Three.js", idea: "Make a maze" },
+  const run={id:"maze-run",engine:"webgl",title:"Maze",route:{genre:"towerDefense",rendering:"3D",targetEngine:"Three.js"},status:"succeeded",stages:{},assets:[]};
+  factoryRequest.mockImplementation(async (url:string,init:RequestInit)=>{
+    if (url.endsWith("/import")) return created;
+    if(init.method==="POST") return run;
+    return {available:true,runs:[run]};
   });
+  await act(async () => send.click());
+  expect(factoryRequest).toHaveBeenCalledWith("/game-factory/maze-run/import", {method:"POST",body:JSON.stringify({engine:"Three.js",idea:"Make a maze"})});
+  expect(createProject).not.toHaveBeenCalled();
   expect(loadHomePromptHistory().at(-1)?.prompt).toBe("Make a maze");
   expect(onCreate).toHaveBeenCalledWith(
     created, "first", expect.stringContaining("Genre: Tower defense\nRendering: 3D\nEngine: Three.js"), [], [], "normal", [],
   );
   await act(async () => card.click());
   expect(select("Rendering").textContent).toBe("2D");
-  expect(select("Engine").textContent).toBe("Phaser");
+  expect(select("Engine").textContent).toBe("Three.js");
 });
 
 afterEach(async () => {
@@ -125,6 +225,8 @@ afterEach(async () => {
   projects = [];
   projectTypes = [];
   listTypes.mockReset();
+  factoryRequest.mockReset();
+  vi.useRealTimers();
   playExample.mockClear();
   localStorage.clear();
   resetCommunityCache();

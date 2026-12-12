@@ -1,0 +1,98 @@
+.route-generation {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.route-generation-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.new-game-dialog .ui-dialog-footer {
+  flex-wrap: wrap;
+}
+
+.route-generation form {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 2fr repeat(2, minmax(0, 1fr));
+}
+
+.route-generation form[data-tower="true"] {
+  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+}
+
+.route-generation form > p,
+.route-generation > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.factory-summary,
+.factory-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.factory-summary {
+  flex-wrap: wrap;
+}
+
+.factory-summary > span,
+.factory-results li > :last-child {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.route-generation :is([data-status="succeeded"], [data-status="cached"]) {
+  color: var(--color-success);
+}
+
+.route-generation :is([data-status="failed"], [data-status="blocked"]) {
+  color: var(--color-danger);
+}
+
+.factory-results {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: var(--space-4);
+}
+
+.factory-results ol {
+  display: grid;
+  row-gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-stage);
+}
+
+.factory-results ol:only-child {
+  grid-column: 1 / -1;
+}
+
+.factory-results .ui-table :is(th, td) {
+  padding: 0 var(--space-2);
+}
+
+.route-generation .ui-code-block pre {
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+@media (max-width: 640px) {
+  .factory-results,
+  .route-generation form,
+  .route-generation form[data-tower="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

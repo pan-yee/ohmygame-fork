@@ -1,4 +1,6 @@
 import { routeProduction } from "./route-production.js";
+import { registerGameFactoryRoutes } from "./game-factory.js";
+import { importFactoryProject } from "./game-factory-import.js";
 import { isBrowserUrl } from "../shared/browser.js";
 import { QuestionnaireSettingsStore } from "./questionnaire-settings.js";
 import { FILE_HISTORY_AUTO_CLEAR_DAYS, FileHistorySettingsStore } from "./file-history-settings.js";
@@ -3767,6 +3769,18 @@ export function createApp(options: AppOptions = {}) {
     return reply.code(cause.statusCode).send({ error: cause.message, code: cause.code });
   };
 
+  registerGameFactoryRoutes(app, dataDirectory, async (run, files, target) => {
+    const prepare = target && await production.prepare(target, run, files.get("qa/report.json"));
+    const project = await importFactoryProject(projects, pluginServices, run, files);
+    if (!prepare) return project;
+    try {
+      await prepare(project);
+      return await projects.refreshPreviewReadiness(project.id);
+    } catch (error) {
+      await projects.delete(project.id);
+      throw error;
+    }
+  });
   app.get("/production/available", async () => ({ version: 1 }));
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/production/enabled", async (request) => {
     const project = projects.get(request.params.projectId);

@@ -15,11 +15,113 @@ from rendering and use timed state assertions for deterministic regressions.
 Apply the latest project engine and look-development requirements when
 verifying a production game.
 
+## Game Route
+
+Open **New game → Game Route**, choose a genre, view and engine and press
+**Start building**. An idea or attachment starts a conversation with the
+selected model once the local prototype passes both playtests. The agent
+receives the original idea and attachments, the target engine, the tested
+game, and instructions to adapt it, verify its new build and stop for
+human review. The imported project becomes the conversation's workspace.
+The prototype checks cover the initial game only.
+
+Three.js is the default. Leave the idea and attachments empty to open the
+tested Three.js prototype without a model call. Other web targets such as
+Phaser need an idea or attachment and a connected agent to port that reference. The requested target is
+recorded in the run and in the production blueprint. The original WebGL and
+Godot camp presets remain available under tower defense. Godot opens a native
+plugin project with its own checks. The web approval gate only covers web
+projects. No workflow automatically buys assets, approves a level or publishes.
+
+Closing the dialog during generation keeps the local run. Reopen it from
+**Run history**, review the draft and press **Continue building**. Viewing a
+previous run never starts a model request. If the optional local runner is
+unavailable, web projects can still start with the selected agent and the
+normal route blueprint.
+
+| Route | First-level goal |
+| --- | --- |
+| Tower defense | Build and upgrade towers to protect a beacon. |
+| Miniature world | Collect three crystals and return to the portal. |
+| Cards and puzzles | Match four pairs within the turn limit. |
+| Action roguelike | Dodge, upgrade and defeat the elite. |
+| Isometric strategy | Connect three towns before supplies run out. |
+
+The source checkout bundles the route mechanics with Three.js. All five
+use WebGL with a top-down orthographic (2D), isometric (2.5D) or perspective
+(3D) camera. The seed changes the palette and route details. The factory
+does not convert arbitrary prompts or existing projects. Tower defense also
+offers the earlier 3D camp game under **WebGL** and **Godot 4**. A missing
+`route` field identifies that original format in stored records.
+
+Both workflows use a trusted Game Factory checkout. Its Python code runs locally
+with your user permissions. Keep the checkout outside game workspaces.
+The example below uses the CLI contract at revision `1f23f76`.
+
+From that checkout on Windows, prepare a Python 3.11+ environment. Skip the
+Playwright commands if you only need Godot.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-qa.txt
+.\.venv\Scripts\python.exe -m playwright install chromium --only-shell
+```
+
+Set the following absolute paths in OhMyGame's ignored `.env.local` and
+restart the daemon. Use forward slashes on Windows. On macOS the runner
+uses `.venv/bin/python` in the same checkout.
+
+| Setting | Value |
+| --- | --- |
+| `OHMYGAME_FACTORY_ROOT` | Trusted directory containing `pipeline.py`, `briefs/warring_states.json` and `.venv`. |
+| `OHMYGAME_FACTORY_BROWSER` | Path to the installed Chromium headless shell for WebGL. Without this setting the Python runner probes installed browsers. |
+| `GODOT_EXECUTABLE` | Godot 4 executable for headless checks, or put `godot` or `godot4` on PATH. |
+| `GODOT_PATH` | Godot editor for the OhMyGame plugin. Enable the plugin to import a Godot project. Web preview also needs matching export templates. |
+
+For the five Three.js games the daemon bundles the local starter with
+esbuild. The route runner tests a fresh copy of the page in Chromium,
+using pointer and emulated touch input and a controlled animation clock.
+Both runs must win and restart. Local retries apply to that QA stage.
+Rechecking or resuming rebuilds the same run from its recorded settings
+and repeats the tests. The release includes the standalone HTML, game
+specification, procedural asset metadata, checks and manifest. The studio imports the Web game as a managed route, binds its tested rules
+to the blueprint and adds editable starter sources. A release still requires
+the final build to pass verification and human approval.
+
+For the original camp game choose WebGL or Godot, a name, wave count, seed and number of extra
+local retries per eligible stage (0–3). Changes to balance can fail the
+template's playtest. The daemon checks the plan before running. It fixes
+both providers to builtin, uses local procedural models, requires runtime
+QA, and permits zero AI calls, Tripo credits, paid retries or publishing.
+These limits cover only this workflow. Missing dependencies block the
+selected backend without switching engines.
+
+One run can execute at a time. Close the dialog and return to **Run history**
+to see progress through spec, tasks, assets, build, QA, package and report.
+**Pause run** stops the current process. The camp CLI keeps completed checkpoints.
+Use **Resume run** after an interruption or **Recheck** to validate a
+completed run. The CLI checks inputs and output hashes before reusing
+stages. It owns `runs/<id>/` under its checkout. OhMyGame keeps versioned
+run records and the digest of the verified state under `game-factory/`
+in its data directory. Keep both locations for future imports.
+
+Import rechecks the output hashes, offline budget, GLB
+geometry, quality reports, runtime checks and release manifest. It copies
+only the tested project files, models and evidence to a new workspace.
+WebGL includes a self-contained `index.html`. Godot delivers a source
+project and keeps the raw GLBs for runtime loading. Start preview explicitly
+as with other imported projects. The ZIP stays local. Automated checks
+do not grant first-level approval or establish art quality or performance
+on physical devices.
+
 ## Managed web routes in this fork
 
 Use the Game Route card with the updated renderer and daemon in a source
-checkout. The card passes a production object with genre, rendering, engine
-and idea to POST /projects for a new web game. Ordinary web games, imported
+checkout. The unified handoff posts the target engine and idea to
+`/game-factory/:id/import`. The daemon derives genre and rendering from the
+verified run and checks the requested engine. A legacy empty import body
+still creates a standalone project. Direct creation without the local
+runner passes the production object to `POST /projects`. Ordinary web games, imported
 workspaces, blank projects and native editors keep their existing workflows.
 The daemon reads the local game-route-starters plugin during creation.
 Keep the source checkout and its Node dependencies available. Standalone
